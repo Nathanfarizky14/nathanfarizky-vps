@@ -355,28 +355,14 @@ grep -qx /bin/false /etc/shells || echo /bin/false >> /etc/shells
 grep -qx /usr/sbin/nologin /etc/shells || echo /usr/sbin/nologin >> /etc/shells
 
 # ---------- Banner SSH (Server Message di HTTP Custom) ----------
-# Polos + CRLF: HTTP Custom membuang kode warna ANSI (tersisa [1;32m)
-# dan mengabaikan LF, jadi banner harus ASCII rapi dengan CRLF.
-python3 - <<'BANNERPY'
-plain=[
-"====================================",
-"      NATHANSTORE VPN PREMIUM",
-"====================================",
-"  [X] NO BOKEP    [X] NO JUDOL",
-"  [X] NO DDOS     [X] NO TORRENT",
-"  [X] NO HACKING",
-"  Melanggar = Banned!",
-"------------------------------------",
-"  MAU PREMIUM?",
-"  wa.me/6281241188812",
-"  SSH - Trojan - VMess - VLESS",
-"====================================",
-"",
-]
-data=('\r\n'.join(plain)).encode()
-open('/etc/nathanfarizky/banner.txt','wb').write(data)
-open('/etc/nathanfarizky/banner-plain.txt','wb').write(data)
-BANNERPY
+# Dropbear: HTML berwarna + <br> (HTTP Custom merender HTML, membuang ANSI).
+# OpenSSH: teks mengalir satu baris (banner polos).
+cat > /etc/nathanfarizky/banner.txt <<'BANNERHTML'
+<center><font color="#00FF00">==============================</font><br><font color="#00BFFF"><b>NATHANSTORE VPN PREMIUM</b></font><br><font color="#00FF00">==============================</font><br><font color="#FF4444">[X] NO BOKEP</font> <font color="#FF4444">[X] NO JUDOL</font><br><font color="#FFD700">[X] NO DDOS</font> <font color="#FFD700">[X] NO TORRENT</font><br><font color="#00FFFF">[X] NO HACKING</font><br><font color="#FF00FF"><b>Melanggar = Banned!</b></font><br><font color="#00FF00">------------------------------</font><br><font color="#FFFFFF"><b>MAU PREMIUM?</b></font><br><font color="#00FF00">wa.me/6281241188812</font><br><font color="#FFD700">SSH - Trojan - VMess - VLESS</font><br><font color="#00FF00">==============================</font></center>
+BANNERHTML
+cat > /etc/nathanfarizky/banner-plain.txt <<'BANNERPLAIN'
+NATHANSTORE VPN PREMIUM | NO BOKEP | NO JUDOL | NO DDOS | NO TORRENT | NO HACKING | Melanggar = Banned! | MAU PREMIUM? wa.me/6281241188812 | SSH - Trojan - VMess - VLESS
+BANNERPLAIN
 if grep -q '^Banner ' /etc/ssh/sshd_config; then
   sed -i 's|^Banner .*|Banner /etc/nathanfarizky/banner-plain.txt|' /etc/ssh/sshd_config
 else
