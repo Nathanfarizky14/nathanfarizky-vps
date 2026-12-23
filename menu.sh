@@ -194,6 +194,7 @@ del_xray() {
   local proto=$1 user
   grep "^$proto|" "$DB" | cut -d'|' -f2,4
   read -rp "Username yang dihapus: " user; [ -z "$user" ] && return
+  if ! grep -q "^$proto|$user|" "$DB"; then echo "${C_WARN}Akun $user tidak ditemukan. Ketik username persis seperti di list, bukan nomor urut.${R}"; return; fi
   xray_edit del "$proto" "$user" ""
   sed -i "/^$proto|$user|/d" "$DB"
   echo "${C_OK}Akun $user dihapus.${R}"
@@ -236,6 +237,7 @@ add_ssh() {
 del_ssh() {
   grep "^ssh|" "$DB" | cut -d'|' -f2,4
   local user; read -rp "Username yang dihapus: " user; [ -z "$user" ] && return
+  if ! grep -q "^ssh|$user|" "$DB"; then echo "${C_WARN}Akun $user tidak ditemukan. Ketik username persis seperti di list, bukan nomor urut.${R}"; return; fi
   userdel "$user" 2>/dev/null || true
   sed -i "/^ssh|$user|/d" "$DB"; echo "${C_OK}Akun $user dihapus.${R}"
 }
