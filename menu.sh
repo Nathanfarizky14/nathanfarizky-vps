@@ -403,12 +403,15 @@ utility() {
 
 cek_vps() {
   banner
-  echo "${C_INFO} OS       : $(grep PRETTY_NAME /etc/os-release | cut -d'"' -f2)${R}"
-  echo "${C_INFO} Uptime   : $(uptime -p)${R}"
-  echo "${C_INFO} Load     : $(cut -d' ' -f1-3 /proc/loadavg)${R}"
-  free -h; df -h / | tail -1
-  echo "${C_INFO} IP Publik: $(curl -s --max-time 5 ifconfig.me || echo '-')${R}"
-  ping -c 3 8.8.8.8
+  echo "${C_HEAD}  CEK VPS${R}"
+  echo "${C_WARN} OS       : ${C_MENU}$(grep PRETTY_NAME /etc/os-release | cut -d'"' -f2)${R}"
+  echo "${C_WARN} Uptime   : ${C_OK}$(uptime -p)${R}"
+  echo "${C_WARN} Load     : ${C_PINK}$(cut -d' ' -f1-3 /proc/loadavg)${R}"
+  echo "${C_WARN} RAM      : ${C_MENU}$(free -h | awk '/Mem:/{print $3" / "$2" (bebas "$7")"}')${R}"
+  echo "${C_WARN} Disk     : ${C_OK}$(df -h / | awk 'NR==2{print $3" / "$2" ("$5" terpakai)"}')${R}"
+  echo "${C_WARN} IP Publik: ${C_PINK}$(curl -s --max-time 5 ifconfig.me || echo '-')${R}"
+  echo "${C_HEAD}  Ping 8.8.8.8:${R}"
+  ping -c 3 8.8.8.8 | while IFS= read -r line; do echo "${C_MENU} $line${R}"; done
 }
 
 slowdns_install_binary() {
