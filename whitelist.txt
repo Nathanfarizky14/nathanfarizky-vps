@@ -1,3 +1,4 @@
 # Daftar IP VPS yang diizinkan install script Nathanfarizky
-# Satu IP per baris. Baris diawali # adalah komentar.
-91.124.85.70
+# Format: IP|masa-aktif|nama
+# masa-aktif: lifetime atau tanggal YYYY-MM-DD
+91.124.85.70|lifetime|NathanStore

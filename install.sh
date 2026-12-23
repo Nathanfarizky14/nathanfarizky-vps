@@ -34,7 +34,8 @@ if [ -z "$WHITELIST" ]; then
   echo "ERROR: tidak bisa mengambil daftar lisensi. Coba lagi nanti."
   exit 1
 fi
-if ! echo "$WHITELIST" | grep -v '^#' | grep -qx "$MYIP"; then
+LIC_LINE="$(echo "$WHITELIST" | grep -v '^#' | grep -E "^$MYIP(\||$)" | head -1)"
+if [ -z "$LIC_LINE" ]; then
   echo "=============================================="
   echo "  IP $MYIP TIDAK TERDAFTAR"
   echo "  Script ini hanya untuk IP yang terdaftar."
@@ -42,7 +43,18 @@ if ! echo "$WHITELIST" | grep -v '^#' | grep -qx "$MYIP"; then
   echo "=============================================="
   exit 1
 fi
-echo "Lisensi IP OK: $MYIP"
+LIC_EXP="$(echo "$LIC_LINE" | cut -d'|' -f2)"
+LIC_NAME="$(echo "$LIC_LINE" | cut -d'|' -f3)"
+TODAY="$(date '+%Y-%m-%d')"
+if [ -n "$LIC_EXP" ] && [ "$LIC_EXP" != "lifetime" ] && [[ "$LIC_EXP" < "$TODAY" ]]; then
+  echo "=============================================="
+  echo "  LISENSI IP $MYIP SUDAH KEDALUWARSA"
+  echo "  Masa aktif berakhir: $LIC_EXP"
+  echo "  Perpanjang lisensi: wa.me/6281241188812"
+  echo "=============================================="
+  exit 1
+fi
+echo "Lisensi IP OK: $MYIP ${LIC_NAME:+($LIC_NAME)} masa aktif: ${LIC_EXP:-lifetime}"
 
 echo "=============================================="
 echo "   NATHANFARIZKY VPN PREMIUM - INSTALLER"
