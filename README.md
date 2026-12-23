@@ -4,6 +4,8 @@ Script VPS tunneling dengan **lisensi per IP VPS**: hanya IP yang
 terdaftar di `whitelist.txt` yang bisa install dan membuka menu,
 dengan masa aktif per IP (atau `lifetime` untuk pemilik).
 
+![Tampilan Menu](menu.png)
+
 ## Fitur
 
 - **SSH** lengkap: OpenSSH 22, Dropbear 109/143, SSH-SSL (stunnel)
