@@ -247,12 +247,27 @@ submenu() { # judul proto
 }
 
 trial() {
-  local user="trial$(openssl rand -hex 3)" secret
+  local user secret days c
+  banner
+  echo "${C_HEAD}  MENU TRIAL${R}"
+  printf ' %b[1]%b %b1 hari%b\n' "$C_ERR" "$R" "$C_OK" "$R"
+  printf ' %b[2]%b %b2 hari%b\n' "$C_ERR" "$R" "$C_OK" "$R"
+  printf ' %b[3]%b %b3 hari%b\n' "$C_ERR" "$R" "$C_OK" "$R"
+  printf ' %b[0]%b %bKembali%b\n' "$C_ERR" "$R" "$C_OK" "$R"
+  read -rp " Pilih: " c
+  case $c in
+    1) days=1;;
+    2) days=2;;
+    3) days=3;;
+    0) return;;
+    *) echo "${C_ERR}Pilihan salah.${R}"; return;;
+  esac
+  user="trial$(openssl rand -hex 3)"
   secret=$(openssl rand -hex 8)
   xray_edit add trojan "$user" "$secret"
-  echo "trojan|$user|$secret|$(date -d '+1 day' '+%Y-%m-%d')" >> "$DB"
-  echo "${C_OK}Akun trial Trojan 1 hari:${R}"
-  print_xray trojan "$user" "$secret" 1
+  echo "trojan|$user|$secret|$(date -d "+$days days" '+%Y-%m-%d')" >> "$DB"
+  echo "${C_OK}Akun trial Trojan $days hari:${R}"
+  print_xray trojan "$user" "$secret" "$days"
 }
 
 speedtest() {
