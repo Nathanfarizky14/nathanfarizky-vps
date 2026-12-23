@@ -65,8 +65,8 @@ count() { grep -c "^$1|" "$DB" 2>/dev/null || true; }
 LINE68=$(printf '━%.0s' {1..68})
 hline() { printf '%b%s%b
 ' "$C_WARN" "$LINE68" "$R"; }
-info_row() { printf ' %b%-14s%b = %s
-' "$C_WARN" "$1" "$R" "$2"; }
+info_row() { printf ' %b%-14s%b = %b%s%b
+' "$C_WARN" "$1" "$R" "${3:-$C_MENU}" "$2" "$R"; }
 section_title() { # warna teks
   local pad=$(( (68 - ${#2}) / 2 ))
   printf '%*s%b%s%b
@@ -80,9 +80,9 @@ svc_item() { # label unit (tanpa newline, lebar tetap)
   fi
 }
 acct_row() { # labelkiri jumlah labelkanan nilai
-  printf ' %b%-15s%b = %-4s %b|%b %b%-6s%b = %s
+  printf ' %b%-15s%b = %b%-4s%b %b|%b %b%-6s%b = %b%s%b
 ' \
-    "$C_MENU" "$1" "$R" "$2" "$C_WARN" "$R" "$C_MENU" "$3" "$R" "$4"
+    "$C_MENU" "$1" "$R" "$C_OK" "$2" "$R" "$C_WARN" "$R" "$C_MENU" "$3" "$R" "$C_PINK" "$4" "$R"
 }
 menu_pair() { # nomor1 label1 nomor2 label2
   printf ' %b[%s]%b %b%-16s%b %b|%b %b[%s]%b %b%s%b
@@ -126,10 +126,10 @@ banner() {
   section_title "$C_WARN" "$title"
   printf '%*s%b%s%b
 ' $(( (68 - ${#title}) / 2 )) '' "$C_WARN" "$underline" "$R"
-  info_row "System OS" "$os"
-  info_row "ISP" "$isp"
-  info_row "City" "$city"
-  info_row "Uptime" "$uptime"
+  info_row "System OS" "$os" "$C_MENU"
+  info_row "ISP" "$isp" "$C_OK"
+  info_row "City" "$city" "$C_PINK"
+  info_row "Uptime" "$uptime" "$C_OK"
   # Masa aktif lisensi IP dari whitelist GitHub (cache 1 hari)
   licfile="$BASE/license"
   if [ ! -s "$licfile" ] || [ -n "$(find "$licfile" -mmin +1440 2>/dev/null)" ]; then
@@ -146,11 +146,11 @@ banner() {
     exptext="$licexp (Active, sisa $sisa hari)"; expcolor="$C_OK"
   fi
   printf ' %b%-14s%b = %b%s%b\n' "$C_WARN" "Expired" "$R" "$expcolor" "$exptext" "$R"
-  info_row "Domain" "$DOMAIN"
-  info_row "NS Domain" "$NSDOMAIN"
+  info_row "Domain" "$DOMAIN" "$C_MENU"
+  info_row "NS Domain" "$NSDOMAIN" "$C_PINK"
   printf ' %b%-14s%b = %s
 ' "$C_WARN" "SlowDNS Stts" "$R" "$(svc slowdns)"
-  info_row "SlowDNS Key" "$slowkey"
+  info_row "SlowDNS Key" "$slowkey" "$C_WARN"
   hline
   section_title "$C_MENU" "INFORMATION ACCOUNT ON VPS"
   hline
