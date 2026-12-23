@@ -272,7 +272,39 @@ del_xray() {
   echo "${C_OK}Akun $user dihapus.${R}"
 }
 
-list_xray() { echo "${C_HEAD}--- Akun $1 (user | exp) ---${R}"; grep "^$1|" "$DB" | cut -d'|' -f2,4; }
+list_ssh() {
+  echo "${C_HEAD}--- List Akun SSH ---${R}"
+  printf ' %b%-4s %-16s %-16s %-12s %s%b\n' "$C_WARN" "No" "Username" "Password" "Exp" "Sisa" "$R"
+  local n=0 user pass exp sisa today
+  today=$(date '+%Y-%m-%d')
+  while IFS='|' read -r _ user pass exp; do
+    [ -z "$user" ] && continue
+    n=$((n+1))
+    sisa=$(( ( $(date -d "$exp" +%s) - $(date -d "$today" +%s) ) / 86400 ))
+    printf ' %b%-4s%b %b%-16s%b %b%-16s%b %b%-12s%b %b%s hari%b\n' \
+      "$C_ERR" "$n" "$R" "$C_OK" "$user" "$R" "$C_WARN" "$pass" "$R" "$C_MENU" "$exp" "$R" "$C_PINK" "$sisa" "$R"
+  done <<EOF
+$(grep "^ssh|" "$DB")
+EOF
+  [ "$n" = 0 ] && echo "${C_WARN} Belum ada akun SSH.${R}"
+}
+
+list_xray() {
+  echo "${C_HEAD}--- List Akun $1 ---${R}"
+  printf ' %b%-4s %-16s %-12s %s%b\n' "$C_WARN" "No" "Username" "Exp" "Sisa" "$R"
+  local n=0 user exp sisa today
+  today=$(date '+%Y-%m-%d')
+  while IFS='|' read -r _ user _ exp; do
+    [ -z "$user" ] && continue
+    n=$((n+1))
+    sisa=$(( ( $(date -d "$exp" +%s) - $(date -d "$today" +%s) ) / 86400 ))
+    printf ' %b%-4s%b %b%-16s%b %b%-12s%b %b%s hari%b\n' \
+      "$C_ERR" "$n" "$R" "$C_OK" "$user" "$R" "$C_MENU" "$exp" "$R" "$C_PINK" "$sisa" "$R"
+  done <<EOF
+$(grep "^$1|" "$DB")
+EOF
+  [ "$n" = 0 ] && echo "${C_WARN} Belum ada akun $1.${R}"
+}
 
 add_ssh() {
   local user pass days
@@ -283,7 +315,7 @@ add_ssh() {
   echo "$user:$pass" | chpasswd
   chage -E "$(date -d "+$days days" '+%Y-%m-%d')" "$user" 2>/dev/null || true
   sed -i "/^ssh|$user|/d" "$DB"
-  echo "ssh|$user|-|$(date -d "+$days days" '+%Y-%m-%d')" >> "$DB"
+  echo "ssh|$user|$pass|$(date -d "+$days days" '+%Y-%m-%d')" >> "$DB"
   echo "${C_CARD}══════════ AKUN SSH ══════════${R}"
   card_row "Username" "$user" "$C_OK"
   card_row "Password" "$pass" "$C_WARN"
@@ -303,7 +335,7 @@ add_ssh() {
   echo "${C_CARD}══════════════════════════════${R}"
 }
 del_ssh() {
-  grep "^ssh|" "$DB" | cut -d'|' -f2,4
+  list_ssh
   local user; read -rp "Username yang dihapus: " user; [ -z "$user" ] && return
   if ! grep -q "^ssh|$user|" "$DB"; then echo "${C_WARN}Akun $user tidak ditemukan. Ketik username persis seperti di list, bukan nomor urut.${R}"; return; fi
   userdel "$user" 2>/dev/null || true
@@ -322,7 +354,7 @@ submenu() { # judul proto
     case $c in
       1) if [ "$2" = ssh ]; then add_ssh; else add_xray "$2"; fi;;
       2) if [ "$2" = ssh ]; then del_ssh; else del_xray "$2"; fi;;
-      3) if [ "$2" = ssh ]; then grep "^ssh|" "$DB" | cut -d'|' -f2,4; else list_xray "$2"; fi;;
+      3) if [ "$2" = ssh ]; then list_ssh; else list_xray "$2"; fi;;
       0) return;;
       *) echo "${C_ERR}Pilihan salah.${R}";;
     esac
