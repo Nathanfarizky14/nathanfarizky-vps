@@ -91,6 +91,10 @@ menu_pair() { # nomor1 label1 nomor2 label2
     "$C_ERR" "$3" "$R" "$C_OK" "$4" "$R"
 }
 
+card_row() { # label nilai warna
+  printf ' %b%-12s%b : %b%s%b\n' "$C_WARN" "$1" "$R" "${3:-$C_MENU}" "$2" "$R"
+}
+
 banner() {
   [ -t 1 ] && clear
   local os isp city uptime ram cpu ipv4 slowkey ipinfo title underline
@@ -231,15 +235,15 @@ print_xray() { # proto user secret days
       link="ss://$(printf 'aes-128-gcm:%s' "$secret" | base64 -w0)@$DOMAIN:443?plugin=v2ray-plugin%3Btls%3Bhost%3D$DOMAIN%3Bpath%3D%2Fss-ws#$user";;
   esac
   echo "${C_CARD}══════════ AKUN ${proto^^} ══════════${R}"
-  echo "${C_INFO} Username : $user${R}"
-  echo "${C_INFO} Server   : $DOMAIN${R}"
-  echo "${C_INFO} Port TLS : 443   Port non-TLS: 80${R}"
-  echo "${C_INFO} Path WS  : $path${R}"
-  echo "${C_INFO} gRPC     : ${proto}-grpc${R}"
-  echo "${C_INFO} SNI/Host : $DOMAIN${R}"
-  echo "${C_INFO} UUID/Pass: $secret${R}"
-  echo "${C_INFO} Exp akun : $exp ($days hari)${R}"
-  echo "${C_INFO} Link     : $link${R}"
+  card_row "Username" "$user" "$C_OK"
+  card_row "Server" "$DOMAIN" "$C_MENU"
+  card_row "Port TLS" "443   Port non-TLS: 80" "$C_PINK"
+  card_row "Path WS" "$path" "$C_OK"
+  card_row "gRPC" "${proto}-grpc" "$C_MENU"
+  card_row "SNI/Host" "$DOMAIN" "$C_PINK"
+  card_row "UUID/Pass" "$secret" "$C_WARN"
+  card_row "Exp akun" "$exp ($days hari)" "$C_OK"
+  card_row "Link" "$link" "$C_MENU"
   echo "${C_CARD}══════════════════════════════════${R}"
 }
 
@@ -281,25 +285,21 @@ add_ssh() {
   sed -i "/^ssh|$user|/d" "$DB"
   echo "ssh|$user|-|$(date -d "+$days days" '+%Y-%m-%d')" >> "$DB"
   echo "${C_CARD}══════════ AKUN SSH ══════════${R}"
-  echo "${C_INFO} Username : $user${R}"
-  echo "${C_INFO} Password : $pass${R}"
-  echo "${C_INFO} Server   : $DOMAIN${R}"
-  echo "${C_INFO} Port SSH : 22   Dropbear: 109/143${R}"
-  echo "${C_INFO} SSH-SSL  : 443(SNI ssh) 444 445 777 8443${R}"
-  echo "${C_INFO} SSH-WS   : 80 8080 8880 (/ssh-ws)  WSS: 443${R}"
-  echo "${C_INFO} Proxy    : 8000 8080 3128 (Squid)${R}"
-  local sshdomain
-  case "$DOMAIN" in
-    *.*.*) sshdomain="ssh.${DOMAIN#*.}" ;;
-    *)     sshdomain="ssh.$DOMAIN" ;;
-  esac
-  echo "${C_HEAD} Format HTTP Custom:${R}"
-  echo "${C_INFO} 443 SSL  : $sshdomain:443@$user:$pass${R}"
-  echo "${C_INFO}            (centang SSL, tanpa payload)${R}"
-  echo "${C_INFO} 80 WS    : $DOMAIN:80@$user:$pass${R}"
-  echo "${C_INFO}            (centang Use Payload, tanpa SSL)${R}"
-  echo "${C_INFO} Payload  : GET /ssh-ws HTTP/1.1[crlf]Host: $DOMAIN[crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]${R}"
-  echo "${C_INFO} Exp akun : $(date -d "+$days days" '+%d-%m-%Y')${R}"
+  card_row "Username" "$user" "$C_OK"
+  card_row "Password" "$pass" "$C_WARN"
+  card_row "Server" "$DOMAIN" "$C_MENU"
+  card_row "Port SSH" "22   Dropbear: 109/143" "$C_PINK"
+  card_row "SSH-SSL" "443 444 445 777 8443" "$C_OK"
+  card_row "SSH-WS" "80 8080 8880 (/ssh-ws)  WSS: 443" "$C_MENU"
+  card_row "Proxy" "8000 8080 3128 (Squid)" "$C_PINK"
+  card_row "SlowDNS" "$NSDOMAIN" "$C_OK"
+  echo "${C_HEAD} Format HTTP Custom (domain sama):${R}"
+  card_row "443 WSS" "$DOMAIN:443@$user:$pass" "$C_OK"
+  echo "${C_WARN}              (centang SSL + Use Payload)${R}"
+  card_row "80 WS" "$DOMAIN:80@$user:$pass" "$C_MENU"
+  echo "${C_WARN}              (centang Use Payload, tanpa SSL)${R}"
+  card_row "Payload" "GET /ssh-ws HTTP/1.1[crlf]Host: $DOMAIN[crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]" "$C_PINK"
+  card_row "Exp akun" "$(date -d "+$days days" '+%d-%m-%Y')" "$C_OK"
   echo "${C_CARD}══════════════════════════════${R}"
 }
 del_ssh() {
