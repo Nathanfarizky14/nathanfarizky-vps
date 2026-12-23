@@ -26,9 +26,9 @@ echo "   Lifetime - tanpa masa aktif / lisensi"
 echo "=============================================="
 # Baca dari terminal langsung agar tetap bisa ditanya saat dijalankan
 # lewat pipa: curl -fsSL <RAW>/install.sh | bash
-if [ -r /dev/tty ]; then TTYIN=/dev/tty; else TTYIN=/dev/stdin; fi
-read -rp "Domain VPS (contoh: sgp01.domainmu.biz.id): " DOMAIN < "$TTYIN"
-read -rp "NS domain SlowDNS (contoh: ns.sgp01.domainmu.biz.id): " NSDOMAIN < "$TTYIN"
+if (exec 3</dev/tty) 2>/dev/null; then TTYIN=/dev/tty; else TTYIN=/dev/stdin; fi
+[ -z "$DOMAIN" ] && read -rp "Domain VPS (contoh: sgp01.domainmu.biz.id): " DOMAIN < "$TTYIN"
+[ -z "$NSDOMAIN" ] && read -rp "NS domain SlowDNS (contoh: ns.sgp01.domainmu.biz.id): " NSDOMAIN < "$TTYIN"
 if [ -z "$DOMAIN" ]; then echo "Domain wajib diisi."; exit 1; fi
 [ -z "$NSDOMAIN" ] && NSDOMAIN="ns.$DOMAIN"
 
@@ -61,7 +61,7 @@ if [ ! -x /root/.acme.sh/acme.sh ]; then
 fi
 if [ -x /root/.acme.sh/acme.sh ]; then
   /root/.acme.sh/acme.sh --set-default-ca --server letsencrypt >/dev/null 2>&1 || true
-  if /root/.acme.sh/acme.sh --issue --standalone -d "$DOMAIN" --keylength ec-256; then
+  if /root/.acme.sh/acme.sh --issue --standalone -d "$DOMAIN" --keylength ec-384; then
     if /root/.acme.sh/acme.sh --install-cert -d "$DOMAIN" --ecc \
         --key-file /etc/xray/key.pem --fullchain-file /etc/xray/cert.pem \
         --reloadcmd "systemctl reload nginx 2>/dev/null || systemctl restart nginx"; then
