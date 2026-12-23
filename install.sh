@@ -305,9 +305,42 @@ if [ -f /etc/default/dropbear ]; then
   sed -i 's/^NO_START=.*/NO_START=0/' /etc/default/dropbear || true
   sed -i 's/^DROPBEAR_PORT=.*/DROPBEAR_PORT=109/' /etc/default/dropbear || true
   grep -q '^DROPBEAR_EXTRA_ARGS' /etc/default/dropbear \
-    && sed -i 's|^DROPBEAR_EXTRA_ARGS=.*|DROPBEAR_EXTRA_ARGS="-p 143"|' /etc/default/dropbear \
-    || echo 'DROPBEAR_EXTRA_ARGS="-p 143"' >> /etc/default/dropbear
+    && sed -i 's|^DROPBEAR_EXTRA_ARGS=.*|DROPBEAR_EXTRA_ARGS="-p 143 -b /etc/nathanfarizky/banner.txt"|' /etc/default/dropbear \
+    || echo 'DROPBEAR_EXTRA_ARGS="-p 143 -b /etc/nathanfarizky/banner.txt"' >> /etc/default/dropbear
 fi
+
+# ---------- Banner SSH berwarna (Server Message di HTTP Custom) ----------
+python3 - <<'BANNERPY'
+E=chr(27)
+G=E+'[1;32m'; R=E+'[1;31m'; Y=E+'[1;33m'; C=E+'[1;36m'; M=E+'[1;35m'; B=E+'[1;34m'; W=E+'[1;37m'; X=E+'[0m'
+lines=[
+ f"{G}┌─────────────── ★ ───────────────┐{X}",
+ f"{B}      NATHANSTORE VPN PREMIUM{X}",
+ f"{G}└─────────────── ★ ───────────────┘{X}",
+ "",
+ f"{R}        ✘ NO BOKEP{X}",
+ f"{R}        ✘ NO JUDOL{X}",
+ f"{Y}        ✘ NO DDOS{X}",
+ f"{C}        ✘ NO TORRENT{X}",
+ f"{G}        ✘ NO HACKING{X}",
+ f"{M}     Melanggar = Banned!{X}",
+ "",
+ f"{G}┌─────────────── ★ ───────────────┐{X}",
+ f"{W}        MAU PREMIUM?{X}",
+ f"{G}   wa.me/6281241188812{X}",
+ f"{Y}   NathanStore sedia:{X}",
+ f"{C}   SSH • Trojan • VMess • VLESS{X}",
+ f"{G}└─────────────── ★ ───────────────┘{X}",
+ "",
+]
+open('/etc/nathanfarizky/banner.txt','w').write('\n'.join(lines))
+BANNERPY
+if grep -q '^Banner ' /etc/ssh/sshd_config; then
+  sed -i 's|^Banner .*|Banner /etc/nathanfarizky/banner.txt|' /etc/ssh/sshd_config
+else
+  echo 'Banner /etc/nathanfarizky/banner.txt' >> /etc/ssh/sshd_config
+fi
+sshd -t && systemctl restart ssh || true
 
 # ---------- SSH WebSocket proxy (WS-ePRO) port 8880 -> 127.0.0.1:22 ----------
 cat > /usr/local/sbin/sshws.py <<'PY'
