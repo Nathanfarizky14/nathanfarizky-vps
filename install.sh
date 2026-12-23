@@ -108,7 +108,11 @@ fi
 cat > /etc/xray/config.json <<'JSON'
 {
   "log": {"access": "/var/log/xray/access.log", "error": "/var/log/xray/error.log", "loglevel": "warning"},
+  "api": {"tag": "api", "services": ["HandlerService", "StatsService"]},
+  "stats": {},
   "inbounds": [
+    {"tag":"api","listen":"127.0.0.1","port":10000,"protocol":"dokodemo-door",
+     "settings":{"address":"127.0.0.1"}},
     {"tag":"vmess-ws","listen":"127.0.0.1","port":10001,"protocol":"vmess",
      "settings":{"clients":[]},
      "streamSettings":{"network":"ws","wsSettings":{"path":"/vmess"}}},
@@ -134,7 +138,8 @@ cat > /etc/xray/config.json <<'JSON'
      "settings":{"clients":[],"network":"tcp,udp"},
      "streamSettings":{"network":"grpc","grpcSettings":{"serviceName":"ss-grpc"}}}
   ],
-  "outbounds": [{"protocol":"freedom","tag":"direct"}]
+  "outbounds": [{"protocol":"freedom","tag":"direct"},{"protocol":"loopback","tag":"api"}],
+  "routing": {"rules": [{"type":"field","inboundTag":["api"],"outboundTag":"api"}]}
 }
 JSON
 
@@ -446,6 +451,9 @@ for ib in cfg["inbounds"]:
         ib["settings"]["clients"] = [c for c in ib["settings"].get("clients", []) if c.get("email") != user]
 with open(path, "w") as f: json.dump(cfg, f, indent=2)
 PYEOF
+      # hapus live via API tanpa restart xray
+      xray api rmu --server=127.0.0.1:10000 -tag="$proto-ws" "$user" >/dev/null 2>&1 || true
+      xray api rmu --server=127.0.0.1:10000 -tag="$proto-grpc" "$user" >/dev/null 2>&1 || true
     fi
     echo "$(date '+%F %T') expired dihapus: $proto $user (exp $exp)" >> /var/log/nathanfarizky-expire.log
     CHANGED=1
@@ -454,7 +462,6 @@ PYEOF
   fi
 done < "$DB"
 mv "$TMP" "$DB"; chmod 600 "$DB"
-[ "$CHANGED" = 1 ] && systemctl restart xray
 exit 0
 EXPIRE
 chmod +x /usr/local/sbin/nathanfarizky-expire

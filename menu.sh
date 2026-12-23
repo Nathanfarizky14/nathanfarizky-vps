@@ -145,8 +145,34 @@ for ib in cfg["inbounds"]:
         elif proto == "ss":
             clients.append({"method": "aes-128-gcm", "password": secret, "email": user, "level": 0})
 with open(path, "w") as f: json.dump(cfg, f, indent=2)
+# file adu untuk tambah user live via API (tanpa restart)
+if aksi == "add":
+    if proto in ("vmess", "vless"):
+        client = {"id": secret, "email": user, "level": 0}
+    elif proto == "trojan":
+        client = {"password": secret, "email": user, "level": 0}
+    else:
+        client = {"method": "aes-128-gcm", "password": secret, "email": user, "level": 0}
+    adu_inbounds = []
+    for ib in cfg["inbounds"]:
+        if ib.get("tag") in tags:
+            entry = {k: ib[k] for k in ("tag", "listen", "port", "protocol") if k in ib}
+            entry["settings"] = {"clients": [client]}
+            if proto == "vless":
+                entry["settings"]["decryption"] = "none"
+            adu_inbounds.append(entry)
+    adu = {"inbounds": adu_inbounds}
+    with open("/tmp/xray-adu.json", "w") as f: json.dump(adu, f)
 PY
-  systemctl restart xray
+  # Terapkan live via Xray API agar koneksi pengguna lain tidak putus.
+  # Config file tetap diperbarui di atas untuk persistensi setelah restart/reboot.
+  if [ "$1" = "add" ]; then
+    xray api adu --server=127.0.0.1:10000 /tmp/xray-adu.json >/dev/null 2>&1 || systemctl restart xray
+    rm -f /tmp/xray-adu.json
+  else
+    xray api rmu --server=127.0.0.1:10000 -tag="$2-ws" "$3" >/dev/null 2>&1
+    xray api rmu --server=127.0.0.1:10000 -tag="$2-grpc" "$3" >/dev/null 2>&1 || systemctl restart xray
+  fi
 }
 
 print_xray() { # proto user secret days
