@@ -139,7 +139,10 @@ banner() {
   if [ ! -s "$licfile" ] || [ -n "$(find "$licfile" -mmin +1440 2>/dev/null)" ]; then
     curl -fsS --max-time 5 https://raw.githubusercontent.com/Nathanfarizky14/nathanfarizky-vps/main/whitelist.txt -o "$licfile.tmp" 2>/dev/null && mv "$licfile.tmp" "$licfile" || rm -f "$licfile.tmp"
   fi
-  licexp=$(grep -v '^#' "$licfile" 2>/dev/null | grep -E "^$ipv4(\||$)" | head -1 | cut -d'|' -f2)
+  licline=$(grep -v '^#' "$licfile" 2>/dev/null | grep -E "^$ipv4(\||$)" | head -1)
+  licexp=$(echo "$licline" | cut -d'|' -f2)
+  licname=$(echo "$licline" | cut -d'|' -f3)
+  [ -z "$licname" ] && licname=$(whoami)
   today=$(date '+%Y-%m-%d')
   if [ -z "$licexp" ] || [ "$licexp" = "lifetime" ]; then
     exptext="Lifetime (Active)"; expcolor="$C_OK"
@@ -158,7 +161,7 @@ banner() {
   hline
   section_title "$C_MENU" "INFORMATION ACCOUNT ON VPS"
   hline
-  acct_row "SSH/OVPN/UDP" "$(count ssh)"    "USER" "$(whoami)"
+  acct_row "SSH/OVPN/UDP" "$(count ssh)"    "USER" "$licname"
   acct_row "VMESS/WS/TLS" "$(count vmess)"  "IPV4" "$ipv4"
   acct_row "VLESS/WS/TLS" "$(count vless)"  "RAM"  "$ram"
   acct_row "TROJAN/GRPC"  "$(count trojan)" "CPU"  "$cpu"
