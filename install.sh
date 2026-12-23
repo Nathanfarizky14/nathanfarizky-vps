@@ -350,12 +350,14 @@ if [ -f /etc/default/dropbear ]; then
     || echo 'DROPBEAR_EXTRA_ARGS="-p 143 -b /etc/nathanfarizky/banner.txt"' >> /etc/default/dropbear
 fi
 
-# ---------- Banner SSH berwarna (Server Message di HTTP Custom) ----------
-# ASCII saja agar rapi di semua aplikasi. Dropbear = berwarna,
-# OpenSSH = polos (OpenSSH membuang kode warna ANSI).
+# Dropbear menolak user dengan shell /bin/false bila tidak terdaftar di /etc/shells
+grep -qx /bin/false /etc/shells || echo /bin/false >> /etc/shells
+grep -qx /usr/sbin/nologin /etc/shells || echo /usr/sbin/nologin >> /etc/shells
+
+# ---------- Banner SSH (Server Message di HTTP Custom) ----------
+# Polos + CRLF: HTTP Custom membuang kode warna ANSI (tersisa [1;32m)
+# dan mengabaikan LF, jadi banner harus ASCII rapi dengan CRLF.
 python3 - <<'BANNERPY'
-E=chr(27)
-G=E+'[1;32m'; R=E+'[1;31m'; Y=E+'[1;33m'; C=E+'[1;36m'; M=E+'[1;35m'; B=E+'[1;34m'; W=E+'[1;37m'; X=E+'[0m'
 plain=[
 "====================================",
 "      NATHANSTORE VPN PREMIUM",
@@ -371,10 +373,9 @@ plain=[
 "====================================",
 "",
 ]
-colors=[G,B,G,R,Y,C,M,G,W,G,Y,G]
-colored=[f"{c}{line}{X}" if line else "" for c,line in zip(colors,plain)]
-open('/etc/nathanfarizky/banner.txt','w').write('\n'.join(colored))
-open('/etc/nathanfarizky/banner-plain.txt','w').write('\n'.join(plain))
+data=('\r\n'.join(plain)).encode()
+open('/etc/nathanfarizky/banner.txt','wb').write(data)
+open('/etc/nathanfarizky/banner-plain.txt','wb').write(data)
 BANNERPY
 if grep -q '^Banner ' /etc/ssh/sshd_config; then
   sed -i 's|^Banner .*|Banner /etc/nathanfarizky/banner-plain.txt|' /etc/ssh/sshd_config
