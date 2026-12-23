@@ -1,6 +1,6 @@
 #!/bin/bash
 # NATHANFARIZKY VPN PREMIUM - Menu
-# Lifetime, tanpa exp/lisensi/whitelist.
+# Lisensi per IP: masa aktif dari whitelist GitHub.
 BASE=/etc/nathanfarizky
 DB=$BASE/accounts.txt
 XCONF=/etc/xray/config.json
@@ -102,8 +102,22 @@ banner() {
   info_row "ISP" "$isp"
   info_row "City" "$city"
   info_row "Uptime" "$uptime"
-  printf ' %b%-14s%b = %bLifetime (Active)%b
-' "$C_WARN" "Expired" "$R" "$C_OK" "$R"
+  # Masa aktif lisensi IP dari whitelist GitHub (cache 1 hari)
+  licfile="$BASE/license"
+  if [ ! -s "$licfile" ] || [ -n "$(find "$licfile" -mmin +1440 2>/dev/null)" ]; then
+    curl -fsS --max-time 5 https://raw.githubusercontent.com/Nathanfarizky14/nathanfarizky-vps/main/whitelist.txt -o "$licfile.tmp" 2>/dev/null && mv "$licfile.tmp" "$licfile" || rm -f "$licfile.tmp"
+  fi
+  licexp=$(grep -v '^#' "$licfile" 2>/dev/null | grep -E "^$ipv4(\||$)" | head -1 | cut -d'|' -f2)
+  today=$(date '+%Y-%m-%d')
+  if [ -z "$licexp" ] || [ "$licexp" = "lifetime" ]; then
+    exptext="Lifetime (Active)"; expcolor="$C_OK"
+  elif [[ "$licexp" < "$today" ]]; then
+    exptext="$licexp (Expired)"; expcolor="$C_ERR"
+  else
+    sisa=$(( ( $(date -d "$licexp" +%s) - $(date -d "$today" +%s) ) / 86400 ))
+    exptext="$licexp (Active, sisa $sisa hari)"; expcolor="$C_OK"
+  fi
+  printf ' %b%-14s%b = %b%s%b\n' "$C_WARN" "Expired" "$R" "$expcolor" "$exptext" "$R"
   info_row "Domain" "$DOMAIN"
   info_row "NS Domain" "$NSDOMAIN"
   printf ' %b%-14s%b = %s
