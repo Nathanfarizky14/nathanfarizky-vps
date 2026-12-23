@@ -1,0 +1,3 @@
+# Daftar IP VPS yang diizinkan install script Nathanfarizky
+# Satu IP per baris. Baris diawali # adalah komentar.
+91.124.85.70

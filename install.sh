@@ -1,7 +1,7 @@
 #!/bin/bash
 # ============================================================
 #  NATHANFARIZKY VPN PREMIUM - Installer
-#  Lifetime, tanpa exp / lisensi / whitelist IP.
+#  Install hanya untuk IP yang terdaftar (whitelist GitHub).
 #  Script terbuka (auditable): baca dulu sebelum menjalankan.
 #  TIDAK melakukan: apt upgrade/dist-upgrade, upgrade kernel,
 #  reboot otomatis, mengubah root login / konfigurasi sshd.
@@ -20,9 +20,33 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
+# ---------- Lisensi IP (whitelist GitHub) ----------
+# Hanya IP yang terdaftar di whitelist.txt repo yang boleh install.
+WHITELIST_URL="https://raw.githubusercontent.com/Nathanfarizky14/nathanfarizky-vps/main/whitelist.txt"
+MYIP="$(curl -fsS --max-time 15 https://api.ipify.org 2>/dev/null || curl -fsS --max-time 15 https://icanhazip.com 2>/dev/null || true)"
+MYIP="$(echo "$MYIP" | tr -d ' \r\n')"
+if [ -z "$MYIP" ]; then
+  echo "ERROR: tidak bisa mendeteksi IP publik VPS. Cek koneksi internet lalu coba lagi."
+  exit 1
+fi
+WHITELIST="$(curl -fsS --max-time 15 "$WHITELIST_URL" 2>/dev/null || true)"
+if [ -z "$WHITELIST" ]; then
+  echo "ERROR: tidak bisa mengambil daftar lisensi. Coba lagi nanti."
+  exit 1
+fi
+if ! echo "$WHITELIST" | grep -v '^#' | grep -qx "$MYIP"; then
+  echo "=============================================="
+  echo "  IP $MYIP TIDAK TERDAFTAR"
+  echo "  Script ini hanya untuk IP yang terdaftar."
+  echo "  Beli lisensi: wa.me/6281241188812"
+  echo "=============================================="
+  exit 1
+fi
+echo "Lisensi IP OK: $MYIP"
+
 echo "=============================================="
 echo "   NATHANFARIZKY VPN PREMIUM - INSTALLER"
-echo "   Lifetime - tanpa masa aktif / lisensi"
+echo "   Lisensi per IP VPS"
 echo "=============================================="
 # Baca dari terminal langsung agar tetap bisa ditanya saat dijalankan
 # lewat pipa: curl -fsSL <RAW>/install.sh | bash
