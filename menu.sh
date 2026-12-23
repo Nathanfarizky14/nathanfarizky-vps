@@ -22,38 +22,108 @@ if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
   C_OK=$'\033[38;2;74;222;128m'            # hijau: berhasil
   C_WARN=$'\033[38;2;250;204;21m'          # kuning: peringatan
   C_ERR=$'\033[38;2;248;113;113m'          # merah: kesalahan
+  C_PINK=$'\033[1;38;2;244;114;182m'       # pink: judul bagian layanan
   GREEN=$'\033[1;38;2;74;222;128m'         # status ON
   RED=$'\033[1;38;2;248;113;113m'          # status OFF
 else
   R=''; C_BOX=''; C_TITLE=''; C_SUB=''; C_INFO=''; C_SEP=''; C_MENU=''
-  C_HEAD=''; C_CARD=''; C_OK=''; C_WARN=''; C_ERR=''; GREEN=''; RED=''
+  C_HEAD=''; C_CARD=''; C_OK=''; C_WARN=''; C_ERR=''; C_PINK=''; GREEN=''; RED=''
 fi
 
 svc() { [ "$(systemctl is-active "$1" 2>/dev/null)" = "active" ] && echo "${GREEN}ON ${R}" || echo "${RED}OFF${R}"; }
 count() { grep -c "^$1|" "$DB" 2>/dev/null || true; }
 
+# --- Tampilan menu gaya autoscript premium (hanya tampilan) ---
+LINE68=$(printf '━%.0s' {1..68})
+hline() { printf '%b%s%b
+' "$C_WARN" "$LINE68" "$R"; }
+info_row() { printf ' %b%-14s%b = %s
+' "$C_WARN" "$1" "$R" "$2"; }
+section_title() { # warna teks
+  local pad=$(( (68 - ${#2}) / 2 ))
+  printf '%*s%b%s%b
+' "$pad" '' "$1" "$2" "$R"
+}
+svc_item() { # label unit (tanpa newline, lebar tetap)
+  if [ "$(systemctl is-active "$2" 2>/dev/null)" = "active" ]; then
+    printf ' %b%-12s%b : %b%-6s%b' "$C_WARN" "$1" "$R" "$GREEN" "ON" "$R"
+  else
+    printf ' %b%-12s%b : %b%-6s%b' "$C_WARN" "$1" "$R" "$RED" "OFF" "$R"
+  fi
+}
+acct_row() { # labelkiri jumlah labelkanan nilai
+  printf ' %b%-15s%b = %-4s %b|%b %b%-6s%b = %s
+' \
+    "$C_MENU" "$1" "$R" "$2" "$C_WARN" "$R" "$C_MENU" "$3" "$R" "$4"
+}
+menu_pair() { # nomor1 label1 nomor2 label2
+  printf ' %b[%s]%b %b%-16s%b %b|%b %b[%s]%b %b%s%b
+' \
+    "$C_ERR" "$1" "$R" "$C_OK" "$2" "$R" "$C_WARN" "$R" \
+    "$C_ERR" "$3" "$R" "$C_OK" "$4" "$R"
+}
+
 banner() {
-  clear
-  local ram cpu
-  ram=$(free -m | awk '/Mem:/{print $3"/"$2" MB"}')
+  [ -t 1 ] && clear
+  local os isp city uptime ram cpu ipv4 slowkey ipinfo title underline
+  os=$(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-$(uname -s)}")
+  # Info IP (ISP/kota/IP publik) di-cache agar menu tidak lambat.
+  ipinfo="$BASE/ipinfo"
+  if [ ! -s "$ipinfo" ]; then
+    if curl -s --max-time 3 'http://ip-api.com/json/?fields=status,city,isp,query' \
+        -o "$ipinfo.tmp" 2>/dev/null \
+        && grep -q '"status":"success"' "$ipinfo.tmp"; then
+      mv "$ipinfo.tmp" "$ipinfo"
+    else
+      rm -f "$ipinfo.tmp"
+    fi
+  fi
+  if [ -s "$ipinfo" ] && command -v jq >/dev/null; then
+    isp=$(jq -r '.isp // "-"' "$ipinfo")
+    city=$(jq -r '.city // "-"' "$ipinfo")
+    ipv4=$(jq -r '.query // "-"' "$ipinfo")
+  else
+    isp="-"; city="-"
+    ipv4=$(hostname -I 2>/dev/null | awk '{print $1}')
+  fi
+  uptime=$(uptime -p 2>/dev/null | sed 's/^up //')
+  ram=$(free -m | awk '/Mem:/{print $2" MB"}')
   cpu=$(nproc)
-  echo "${C_BOX}╔══════════════════════════════════════════════╗${R}"
-  echo "${C_TITLE}║        NATHANFARIZKY VPN PREMIUM             ║${R}"
-  echo "${C_SUB}║        Lifetime - Tanpa Masa Aktif           ║${R}"
-  echo "${C_BOX}╚══════════════════════════════════════════════╝${R}"
-  echo "${C_INFO} Domain     : $DOMAIN${R}"
-  echo "${C_INFO} NS Domain  : $NSDOMAIN${R}"
-  echo "${C_INFO} SlowDNS    : $(svc slowdns)${R}"
-  echo "${C_INFO} RAM        : $ram   CPU: $cpu Core${R}"
-  echo "${C_INFO} Tanggal    : $(date '+%d-%m-%Y %H:%M') WIB${R}"
-  echo "${C_SEP}────────────────────────────────────────────────${R}"
-  echo "${C_INFO} Akun SSH/OVPN : $(count ssh)   VMess: $(count vmess)   VLESS: $(count vless)${R}"
-  echo "${C_INFO} Trojan/gRPC   : $(count trojan)   Shadowsocks: $(count ss)${R}"
-  echo "${C_SEP}────────────────────────────────────────────────${R}"
-  echo "${C_INFO} SSH: $(svc ssh) NGINX: $(svc nginx) XRAY: $(svc xray) WS-ePRO: $(svc sshws)${R}"
-  echo "${C_INFO} DROPBEAR: $(svc dropbear) HAPROXY: $(svc haproxy) SLOWDNS: $(svc slowdns)${R}"
-  echo "${C_INFO} STUNNEL: $(svc stunnel4) BADVPN: $(svc badvpn@7100)${R}"
-  echo "${C_SEP}────────────────────────────────────────────────${R}"
+  slowkey=$(cat "$BASE/slowdns-key" 2>/dev/null || echo "-")
+  title="NATHANFARIZKY VPS PREMIUM"
+  printf -v underline '%*s' "${#title}" ''
+  underline=${underline// /━}
+
+  hline
+  section_title "$C_WARN" "$title"
+  printf '%*s%b%s%b
+' $(( (68 - ${#title}) / 2 )) '' "$C_WARN" "$underline" "$R"
+  info_row "System OS" "$os"
+  info_row "ISP" "$isp"
+  info_row "City" "$city"
+  info_row "Uptime" "$uptime"
+  printf ' %b%-14s%b = %bLifetime (Active)%b
+' "$C_WARN" "Expired" "$R" "$C_OK" "$R"
+  info_row "Domain" "$DOMAIN"
+  info_row "NS Domain" "$NSDOMAIN"
+  printf ' %b%-14s%b = %s
+' "$C_WARN" "SlowDNS Stts" "$R" "$(svc slowdns)"
+  info_row "SlowDNS Key" "$slowkey"
+  hline
+  section_title "$C_MENU" "INFORMATION ACCOUNT ON VPS"
+  hline
+  acct_row "SSH/OVPN/UDP" "$(count ssh)"    "USER" "$(whoami)"
+  acct_row "VMESS/WS/TLS" "$(count vmess)"  "IPV4" "$ipv4"
+  acct_row "VLESS/WS/TLS" "$(count vless)"  "RAM"  "$ram"
+  acct_row "TROJAN/GRPC"  "$(count trojan)" "CPU"  "$cpu"
+  acct_row "SHADOWSOCKS"  "$(count ss)"     "DATE" "$(date '+%d-%m-%Y')"
+  hline
+  section_title "$C_PINK" "INFORMATION SERVICE ON VPS"
+  hline
+  svc_item "SSH" ssh;          svc_item "NGINX" nginx;      svc_item "XRAY" xray; echo
+  svc_item "WS-ePRO" sshws;    svc_item "DROPBEAR" dropbear; svc_item "HAPROXY" haproxy; echo
+  svc_item "SLOWDNS" slowdns;  svc_item "STUNNEL" stunnel4;  svc_item "BADVPN" badvpn@7100; echo
+  hline
 }
 
 # --- edit config xray: $1=aksi add/del $2=proto $3=user $4=secret ---
@@ -252,14 +322,17 @@ slowdns_menu() {
 
 while true; do
   banner
-  echo "${C_MENU}  01 MENU SSH        07 SPEEDTEST${R}"
-  echo "${C_MENU}  02 MENU VMESS      08 MENU UTILITY${R}"
-  echo "${C_MENU}  03 MENU VLESS      09 REBOOT VPS${R}"
-  echo "${C_MENU}  04 MENU TROJAN     10 CEK VPS${R}"
-  echo "${C_MENU}  05 MENU SSWS       11 MENU SLOWDNS${R}"
-  echo "${C_MENU}  06 MENU TRIAL      00 EXIT MENU${R}"
-  echo "${C_SEP}────────────────────────────────────────────────${R}"
-  read -rp " Pilih menu: " menu
+  section_title "$C_OK" "ALL FITUR SC TUNNELING"
+  hline
+  menu_pair 01 "MENU SSH"    07 "SPEEDTEST"
+  menu_pair 02 "MENU VMESS"  08 "MENU UTILITY"
+  menu_pair 03 "MENU VLESS"  09 "REBOOT VPS"
+  menu_pair 04 "MENU TROJAN" 10 "CEK VPS"
+  menu_pair 05 "MENU SSWS"   11 "MENU SLOWDNS"
+  menu_pair 06 "MENU TRIAL"  00 "EXIT MENU"
+  hline
+  echo
+  read -rp "PILIH MENU DENGAN CARA KETIK ANGKA : " menu
   case $menu in
     1|01) submenu "MENU SSH" ssh;;
     2|02) submenu "MENU VMESS" vmess;;
