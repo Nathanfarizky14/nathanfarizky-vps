@@ -455,10 +455,58 @@ trial() {
 }
 
 speedtest() {
-  if command -v speedtest-cli >/dev/null; then speedtest-cli --simple
-  elif [ -n "$(type -P speedtest)" ]; then command speedtest
-  else echo "${C_WARN}speedtest-cli belum terpasang. Install: apt-get install -y speedtest-cli${R}"
-       ping -c 4 8.8.8.8; fi
+  banner
+  echo "${C_HEAD}  SPEEDTEST VPS${R}"
+  echo "${C_WARN}  Mengukur ke server Cloudflare terdekat...${R}"
+  python3 - <<'SPEEDPY'
+import subprocess, time, urllib.request, os
+E=chr(27)
+G=E+'[1;32m'; Y=E+'[1;33m'; C=E+'[1;36m'; M=E+'[1;35m'; R=E+'[1;31m'; X=E+'[0m'
+def bar(mbps):
+    n=max(1,min(30,int(mbps/10)))
+    return '#'*n + '-'*(30-n)
+def rating(mbps):
+    if mbps>=200: return G+'Sangat Cepat'+X
+    if mbps>=100: return G+'Cepat'+X
+    if mbps>=50: return C+'Bagus'+X
+    if mbps>=20: return Y+'Sedang'+X
+    return R+'Lambat'+X
+# Ping
+try:
+    out=subprocess.check_output(['ping','-c','5','-q','1.1.1.1'],text=True,timeout=20)
+    avg=[l for l in out.splitlines() if 'avg' in l][0].split('/')[4]
+    print(f" {Y}Ping     :{X} {G}{avg} ms{X}  (1.1.1.1)")
+except Exception:
+    print(f" {Y}Ping     :{X} {R}gagal{X}")
+# Download 25 MB
+try:
+    url='https://speed.cloudflare.com/__down?bytes=25000000'
+    t=time.time(); total=0
+    req=urllib.request.Request(url,headers={'User-Agent':'Mozilla/5.0'})
+    with urllib.request.urlopen(req,timeout=60) as r:
+        while True:
+            d=r.read(262144)
+            if not d: break
+            total+=len(d)
+    dt=time.time()-t; mbps=total*8/dt/1e6
+    print(f" {Y}Download :{X} {C}{mbps:.2f} Mbps{X}  {rating(mbps)}")
+    print(f" {C}[{bar(mbps)}]{X}")
+except Exception as e:
+    print(f" {Y}Download :{X} {R}gagal ({e}){X}")
+# Upload 10 MB
+try:
+    data=os.urandom(10000000)
+    req=urllib.request.Request('https://speed.cloudflare.com/__up',data=data,method='POST',headers={'User-Agent':'Mozilla/5.0'})
+    t=time.time()
+    with urllib.request.urlopen(req,timeout=60) as r:
+        r.read()
+    dt=time.time()-t; mbps=len(data)*8/dt/1e6
+    print(f" {Y}Upload   :{X} {M}{mbps:.2f} Mbps{X}  {rating(mbps)}")
+    print(f" {M}[{bar(mbps)}]{X}")
+except Exception as e:
+    print(f" {Y}Upload   :{X} {R}gagal ({e}){X}")
+print(f" {G}Selesai.{X}")
+SPEEDPY
 }
 
 arch_info() {
