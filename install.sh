@@ -31,11 +31,18 @@ if (exec 3</dev/tty) 2>/dev/null; then TTYIN=/dev/tty; else TTYIN=/dev/stdin; fi
 [ -z "$NSDOMAIN" ] && read -rp "NS domain SlowDNS (contoh: ns.sgp01.domainmu.biz.id): " NSDOMAIN < "$TTYIN"
 if [ -z "$DOMAIN" ]; then echo "Domain wajib diisi."; exit 1; fi
 [ -z "$NSDOMAIN" ] && NSDOMAIN="ns.$DOMAIN"
+# Subdomain khusus SSH SSL di port 443 (SNI): ssh.<domain-induk>
+# Contoh DOMAIN=musevps.nathanfarizky.biz.id -> ssh.nathanfarizky.biz.id
+# Buat record A DNS-only untuk subdomain ini mengarah ke IP VPS.
+case "$DOMAIN" in
+  *.*.*) SSHDOMAIN="ssh.${DOMAIN#*.}" ;;
+  *)     SSHDOMAIN="ssh.$DOMAIN" ;;
+esac
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
 # Hanya install paket yang diperlukan, TANPA upgrade sistem/kernel.
-apt-get install -y nginx dropbear haproxy stunnel4 jq python3 curl unzip openssl ca-certificates cron socat
+apt-get install -y nginx dropbear haproxy stunnel4 squid jq python3 curl unzip openssl ca-certificates cron socat
 # Alat build hanya untuk BadVPN udpgw (tanpa upgrade sistem/kernel).
 apt-get install -y cmake gcc make git || echo "PERINGATAN: alat build BadVPN gagal dipasang, BadVPN dilewati."
 
@@ -144,16 +151,18 @@ LimitNOFILE=1000000
 WantedBy=multi-user.target
 UNIT
 
-# ---------- Nginx (TLS 8443 + WS non-TLS 8080, keduanya di belakang HAProxy) ----------
+# ---------- Nginx (TLS internal 18443 + WS non-TLS internal 18080, di belakang HAProxy) ----------
+# Port publik 8443/8080 dibebaskan untuk stunnel SSH SSL dan HAProxy proxy8080.
 cat > /etc/nginx/sites-available/nathanfarizky <<NGINX
 server {
-    listen 127.0.0.1:8443 ssl http2;
-    server_name $DOMAIN;
+    listen 127.0.0.1:18443 ssl http2;
+    server_name $DOMAIN $SSHDOMAIN;
     ssl_certificate     /etc/xray/cert.pem;
     ssl_certificate_key /etc/xray/key.pem;
     ssl_protocols TLSv1.2 TLSv1.3;
     root /var/www/html;
     location / { return 200 "NATHANFARIZKY VPN SERVER\\n"; }
+    location /ssh-ws { proxy_pass http://127.0.0.1:8880; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection "upgrade"; proxy_set_header Host \$host; }
     location /vmess     { proxy_pass http://127.0.0.1:10001; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection "upgrade"; proxy_set_header Host \$host; }
     location /vless     { proxy_pass http://127.0.0.1:10002; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection "upgrade"; proxy_set_header Host \$host; }
     location /trojan-ws { proxy_pass http://127.0.0.1:10003; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection "upgrade"; proxy_set_header Host \$host; }
@@ -164,10 +173,11 @@ server {
     location /ss-grpc      { grpc_pass grpc://127.0.0.1:10008; }
 }
 server {
-    listen 127.0.0.1:8080;
-    server_name $DOMAIN;
+    listen 127.0.0.1:18080;
+    server_name $DOMAIN $SSHDOMAIN;
     root /var/www/html;
     location / { return 200 "NATHANFARIZKY VPN SERVER\\n"; }
+    location /ssh-ws { proxy_pass http://127.0.0.1:8880; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection "upgrade"; proxy_set_header Host \$host; }
     location /vmess     { proxy_pass http://127.0.0.1:10001; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection "upgrade"; proxy_set_header Host \$host; }
     location /vless     { proxy_pass http://127.0.0.1:10002; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection "upgrade"; proxy_set_header Host \$host; }
     location /trojan-ws { proxy_pass http://127.0.0.1:10003; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection "upgrade"; proxy_set_header Host \$host; }
@@ -183,13 +193,15 @@ nginx -t
 # ---------- HAProxy: arsitektur modern (pengganti sslh) ----------
 # Port 443: HAProxy membaca ClientHello (SNI + ALPN) TANPA dekripsi
 # (passthrough), lalu memilah:
-#   ALPN h2        -> backend gRPC  (nginx TLS 8443, location /*-grpc)
-#   ALPN http/1.1  -> backend WS    (nginx TLS 8443, location /vmess dll)
+#   SNI $SSHDOMAIN -> stunnel SSH SSL (127.0.0.1:4443)
+#   ALPN h2        -> backend gRPC  (nginx TLS 18443, location /*-grpc)
+#   ALPN http/1.1  -> backend WS    (nginx TLS 18443, location /vmess dll)
 #   tanpa ALPN     -> backend WS (default)
 # TLS tetap diterminasi di nginx dengan sertifikat /etc/xray/cert.pem.
-# Port 80: HAProxy -> nginx non-TLS 8080 (WS tanpa TLS).
-# SSH SSL lewat stunnel port 445 (lihat bawah); SSH biasa tetap 22.
-cat > /etc/haproxy/haproxy.cfg <<'HAP'
+# Port 80: HAProxy -> nginx non-TLS 18080 (WS tanpa TLS, /ssh-ws untuk SSH).
+# Port 8080: HAProxy memilah CONNECT/proxy -> Squid, WebSocket -> nginx.
+# SSH SSL stunnel: 443 (SNI khusus), 444, 445, 777, 8443; SSH biasa tetap 22.
+cat > /etc/haproxy/haproxy.cfg <<HAP
 global
     log /dev/log local0
     maxconn 4096
@@ -207,24 +219,42 @@ frontend tls443
     bind *:443
     tcp-request inspect-delay 5s
     tcp-request content accept if { req.ssl_hello_type 1 }
+    acl sni_ssh req.ssl_sni -i $SSHDOMAIN
+    use_backend stunnel_ssh if sni_ssh
     acl alpn_h2 req.ssl_alpn -i h2
     acl alpn_h1 req.ssl_alpn -i http/1.1
     use_backend nginx_grpc if alpn_h2
     use_backend nginx_ws if alpn_h1
     default_backend nginx_ws
 backend nginx_grpc
-    server nginx1 127.0.0.1:8443 check
+    server nginx1 127.0.0.1:18443 check
 backend nginx_ws
-    server nginx1 127.0.0.1:8443 check
+    server nginx1 127.0.0.1:18443 check
 frontend http80
     bind *:80
     default_backend nginx_http
 backend nginx_http
-    server nginx1 127.0.0.1:8080 check
+    server nginx1 127.0.0.1:18080 check
+backend stunnel_ssh
+    server stunnel1 127.0.0.1:4443 check
+frontend proxy8080
+    bind *:8080
+    mode http
+    timeout client 1h
+    acl is_connect method CONNECT
+    acl is_proxy url_reg ^https?://
+    use_backend squid_proxy if is_connect or is_proxy
+    default_backend nginx_http8080
+backend squid_proxy
+    mode http
+    server squid1 127.0.0.1:3128 check
+backend nginx_http8080
+    mode http
+    server nginx1 127.0.0.1:18080 check
 HAP
 haproxy -c -f /etc/haproxy/haproxy.cfg
 
-# ---------- stunnel: SSH over SSL port 445 -> 127.0.0.1:22 ----------
+# ---------- stunnel: SSH over SSL 443(SNI)/444/445/777/8443 -> 127.0.0.1:22 ----------
 # (OpenVPN SSL opsional: pasang openvpn sendiri lalu tambah service
 #  stunnel accept 1194 connect 127.0.0.1:1194-udp tidak didukung stunnel;
 #  gunakan OpenVPN TCP. Lihat README.)
@@ -235,7 +265,37 @@ key = /etc/xray/key.pem
 [ssh-ssl]
 accept = 445
 connect = 127.0.0.1:22
+[ssh-ssl-444]
+accept = 444
+connect = 127.0.0.1:22
+[ssh-ssl-777]
+accept = 777
+connect = 127.0.0.1:22
+[ssh-ssl-8443]
+accept = 8443
+connect = 127.0.0.1:22
+[ssh-ssl-sni443]
+accept = 127.0.0.1:4443
+connect = 127.0.0.1:22
 STUN
+
+# ---------- Squid HTTP Proxy 3128/8000 (+8080 via HAProxy) ----------
+# Dibatasi hanya CONNECT ke IP/domain VPS sendiri (bukan open proxy).
+PUBLIC_IP="$(curl -fsS --max-time 10 https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')"
+cat > /etc/squid/squid.conf <<SQUID
+http_port 3128
+http_port 8000
+acl dst_vps dst $PUBLIC_IP/32
+acl dst_domain dstdomain .${DOMAIN#*.}
+acl ssh_ports port 22 80 109 143 443 444 445 777 8080 8443 8880
+acl CONNECT method CONNECT
+http_access allow CONNECT dst_vps ssh_ports
+http_access allow CONNECT dst_domain ssh_ports
+http_access deny all
+cache deny all
+forwarded_for off
+via off
+SQUID
 if [ -f /etc/default/stunnel4 ]; then
   sed -i 's/^ENABLED=.*/ENABLED=1/' /etc/default/stunnel4 || true
 fi
@@ -368,7 +428,7 @@ chmod +x /usr/local/sbin/nathanfarizky-expire
 cat > /usr/local/sbin/nathanfarizky-restart <<'RESTART'
 #!/bin/bash
 # Auto-restart layanan harian (tanpa reboot VPS).
-systemctl restart xray nginx haproxy sshws stunnel4 2>/dev/null || true
+systemctl restart xray nginx haproxy sshws stunnel4 squid 2>/dev/null || true
 systemctl restart dropbear 2>/dev/null || systemctl restart dropbear.socket 2>/dev/null || true
 for p in 7100 7200 7300; do systemctl restart "badvpn@$p" 2>/dev/null || true; done
 RESTART
@@ -409,28 +469,12 @@ else
   exit 1
 fi
 
-# ---------- Menu otomatis saat login interaktif ----------
-# Snippet di /root/.bashrc: menu langsung muncul saat root login
-# interaktif (tty), sekali per sesi. Keluar menu (00) kembali ke
-# prompt shell. Koneksi non-interaktif (perintah SSH, scp, cron)
-# tidak memunculkan menu. Idempotent: tidak ditambah dua kali.
-if ! grep -q "NATHANFARIZKY_MENU_SHOWN" /root/.bashrc 2>/dev/null; then
-  cat >> /root/.bashrc <<'AUTOMENU'
-
-# Menu Nathanfarizky otomatis saat login interaktif
-if [ -t 0 ] && [ -t 1 ] && [ -z "$NATHANFARIZKY_MENU_SHOWN" ]; then
-  export NATHANFARIZKY_MENU_SHOWN=1
-  menu
-fi
-AUTOMENU
-  echo "Menu otomatis saat login terpasang di /root/.bashrc."
-fi
-
 # ---------- Aktifkan layanan (tanpa reboot) ----------
 systemctl daemon-reload
-systemctl enable xray nginx haproxy dropbear sshws stunnel4 cron >/dev/null 2>&1 || true
+systemctl enable xray nginx haproxy dropbear sshws stunnel4 squid cron >/dev/null 2>&1 || true
 systemctl restart xray nginx haproxy sshws
 systemctl restart stunnel4 || true
+systemctl restart squid || true
 systemctl restart cron || true
 if [ -x /usr/local/bin/badvpn-udpgw ]; then
   systemctl enable badvpn@7100 badvpn@7200 badvpn@7300 >/dev/null 2>&1 || true
@@ -443,9 +487,9 @@ echo "=============================================="
 echo "  INSTALASI SELESAI - NATHANFARIZKY VPN"
 echo "  Domain    : $DOMAIN"
 echo "  NS Domain : $NSDOMAIN"
-echo "  Menu muncul otomatis saat login, atau ketik 'menu'."
+echo "  Ketik 'menu' untuk membuka menu."
 echo "  Lifetime, tanpa masa aktif."
 echo "=============================================="
-for s in xray nginx haproxy dropbear sshws stunnel4 badvpn@7100; do
+for s in xray nginx haproxy dropbear sshws stunnel4 squid badvpn@7100; do
   printf "  %-10s : %s\n" "$s" "$(systemctl is-active "$s" 2>/dev/null || echo unknown)"
 done

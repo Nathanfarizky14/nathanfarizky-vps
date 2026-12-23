@@ -215,7 +215,10 @@ add_ssh() {
   echo "${C_INFO} Username : $user${R}"
   echo "${C_INFO} Password : $pass${R}"
   echo "${C_INFO} Server   : $DOMAIN${R}"
-  echo "${C_INFO} Port SSH : 22   Dropbear: 109/143   SSH-WS: 8880${R}"
+  echo "${C_INFO} Port SSH : 22   Dropbear: 109/143${R}"
+  echo "${C_INFO} SSH-SSL  : 443(SNI ssh) 444 445 777 8443${R}"
+  echo "${C_INFO} SSH-WS   : 80 8080 8880 (/ssh-ws)  WSS: 443${R}"
+  echo "${C_INFO} Proxy    : 8000 8080 3128 (Squid)${R}"
   echo "${C_INFO} Exp akun : $(date -d "+$days days" '+%d-%m-%Y')${R}"
   echo "${C_CARD}══════════════════════════════${R}"
 }
@@ -282,8 +285,9 @@ arch_info() {
   echo "${C_MENU}  443 -> HAProxy (baca SNI+ALPN, passthrough)${R}"
   echo "${C_INFO}         ALPN h2       -> nginx TLS 8443 -> Xray gRPC${R}"
   echo "${C_INFO}         ALPN http/1.1 -> nginx TLS 8443 -> Xray WS (path)${R}"
-  echo "${C_MENU}  80  -> HAProxy -> nginx 8080 -> Xray WS non-TLS${R}"
-  echo "${C_MENU}  445 -> stunnel -> SSH 22 (SSH SSL)${R}"
+  echo "${C_MENU}  80  -> HAProxy -> nginx -> Xray WS / SSH-WS (/ssh-ws)${R}"
+  echo "${C_MENU}  8080-> HAProxy: CONNECT->Squid, WS->nginx${R}"
+  echo "${C_MENU}  443 SNI ssh.* + 444/445/777/8443 -> stunnel -> SSH 22${R}"
   echo "${C_MENU}  8880-> SSH-WS proxy -> SSH 22 | Dropbear 109/143${R}"
   echo "${C_INFO}  BadVPN udpgw: 7100/7200/7300 (127.0.0.1)${R}"
   echo "${C_INFO}  SSL: Let's Encrypt acme.sh (fallback self-signed), auto-renew cron${R}"
@@ -305,7 +309,7 @@ utility() {
     echo "${C_MENU}  0. Kembali${R}"
     read -rp " Pilih: " c
     case $c in
-      1) systemctl restart xray nginx haproxy dropbear sshws stunnel4 badvpn@7100 badvpn@7200 badvpn@7300; echo "${C_OK}Selesai.${R}";;
+      1) systemctl restart xray nginx haproxy dropbear sshws stunnel4 squid badvpn@7100 badvpn@7200 badvpn@7300; echo "${C_OK}Selesai.${R}";;
       2) systemctl restart xray; echo "${C_INFO}Xray: $(svc xray)${R}";;
       3) ss -tlnp 2>/dev/null | head -40;;
       4) tail -50 /var/log/xray/error.log 2>/dev/null || journalctl -u xray -n 50 --no-pager;;
