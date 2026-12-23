@@ -451,7 +451,7 @@ After=network.target
 [Service]
 Type=simple
 ExecStartPre=/bin/sh -c "/usr/sbin/iptables -t nat -C PREROUTING -p udp --dport 53 -j REDIRECT --to-ports 5300 2>/dev/null || /usr/sbin/iptables -t nat -A PREROUTING -p udp --dport 53 -j REDIRECT --to-ports 5300"
-ExecStart=/usr/local/bin/dnstt-server -udp :5300 -privkey-file $BASE/slowdns.key $NSDOMAIN 127.0.0.1:22
+ExecStart=/usr/local/bin/dnstt-server -udp :5300 -privkey-file $BASE/slowdns.key $NSDOMAIN 127.0.0.1:109
 ExecStopPost=/bin/sh -c "/usr/sbin/iptables -t nat -D PREROUTING -p udp --dport 53 -j REDIRECT --to-ports 5300 2>/dev/null || true"
 Restart=always
 RestartSec=3
@@ -481,7 +481,7 @@ slowdns_info() {
   echo "${C_INFO}  Status     : $(svc slowdns)${R}"
   echo "${C_INFO}  NS Domain  : $NSDOMAIN${R}"
   echo "${C_INFO}  Public Key : $(cat "$BASE/slowdns.pub" 2>/dev/null || echo '-')${R}"
-  echo "${C_INFO}  Port       : UDP 53 -> 5300, forward ke SSH 22${R}"
+  echo "${C_INFO}  Port       : UDP 53 -> 5300, forward ke Dropbear 109${R}"
   echo "${C_WARN}  DNS wajib  : record NS $NSDOMAIN -> $DOMAIN${R}"
   echo "${C_WARN}               record A $DOMAIN -> IP VPS (DNS only)${R}"
 }

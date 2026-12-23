@@ -295,7 +295,7 @@ backend nginx_http8080
 HAP
 haproxy -c -f /etc/haproxy/haproxy.cfg
 
-# ---------- stunnel: SSH over SSL 443(SNI)/444/445/777/8443 -> 127.0.0.1:22 ----------
+# ---------- stunnel: SSH over SSL 443(SNI)/444/445/777/8443 -> Dropbear 127.0.0.1:109 ----------
 # (OpenVPN SSL opsional: pasang openvpn sendiri lalu tambah service
 #  stunnel accept 1194 connect 127.0.0.1:1194-udp tidak didukung stunnel;
 #  gunakan OpenVPN TCP. Lihat README.)
@@ -305,19 +305,19 @@ cert = /etc/xray/cert.pem
 key = /etc/xray/key.pem
 [ssh-ssl]
 accept = 445
-connect = 127.0.0.1:22
+connect = 127.0.0.1:109
 [ssh-ssl-444]
 accept = 444
-connect = 127.0.0.1:22
+connect = 127.0.0.1:109
 [ssh-ssl-777]
 accept = 777
-connect = 127.0.0.1:22
+connect = 127.0.0.1:109
 [ssh-ssl-8443]
 accept = 8443
-connect = 127.0.0.1:22
+connect = 127.0.0.1:109
 [ssh-ssl-sni443]
 accept = 127.0.0.1:4443
-connect = 127.0.0.1:22
+connect = 127.0.0.1:109
 STUN
 
 # ---------- Squid HTTP Proxy 3128/8000 (+8080 via HAProxy) ----------
@@ -351,44 +351,44 @@ if [ -f /etc/default/dropbear ]; then
 fi
 
 # ---------- Banner SSH berwarna (Server Message di HTTP Custom) ----------
+# ASCII saja agar rapi di semua aplikasi. Dropbear = berwarna,
+# OpenSSH = polos (OpenSSH membuang kode warna ANSI).
 python3 - <<'BANNERPY'
 E=chr(27)
 G=E+'[1;32m'; R=E+'[1;31m'; Y=E+'[1;33m'; C=E+'[1;36m'; M=E+'[1;35m'; B=E+'[1;34m'; W=E+'[1;37m'; X=E+'[0m'
-lines=[
- f"{G}┌─────────────── ★ ───────────────┐{X}",
- f"{B}      NATHANSTORE VPN PREMIUM{X}",
- f"{G}└─────────────── ★ ───────────────┘{X}",
- "",
- f"{R}        ✘ NO BOKEP{X}",
- f"{R}        ✘ NO JUDOL{X}",
- f"{Y}        ✘ NO DDOS{X}",
- f"{C}        ✘ NO TORRENT{X}",
- f"{G}        ✘ NO HACKING{X}",
- f"{M}     Melanggar = Banned!{X}",
- "",
- f"{G}┌─────────────── ★ ───────────────┐{X}",
- f"{W}        MAU PREMIUM?{X}",
- f"{G}   wa.me/6281241188812{X}",
- f"{Y}   NathanStore sedia:{X}",
- f"{C}   SSH • Trojan • VMess • VLESS{X}",
- f"{G}└─────────────── ★ ───────────────┘{X}",
- "",
+plain=[
+"====================================",
+"      NATHANSTORE VPN PREMIUM",
+"====================================",
+"  [X] NO BOKEP    [X] NO JUDOL",
+"  [X] NO DDOS     [X] NO TORRENT",
+"  [X] NO HACKING",
+"  Melanggar = Banned!",
+"------------------------------------",
+"  MAU PREMIUM?",
+"  wa.me/6281241188812",
+"  SSH - Trojan - VMess - VLESS",
+"====================================",
+"",
 ]
-open('/etc/nathanfarizky/banner.txt','w').write('\n'.join(lines))
+colors=[G,B,G,R,Y,C,M,G,W,G,Y,G]
+colored=[f"{c}{line}{X}" if line else "" for c,line in zip(colors,plain)]
+open('/etc/nathanfarizky/banner.txt','w').write('\n'.join(colored))
+open('/etc/nathanfarizky/banner-plain.txt','w').write('\n'.join(plain))
 BANNERPY
 if grep -q '^Banner ' /etc/ssh/sshd_config; then
-  sed -i 's|^Banner .*|Banner /etc/nathanfarizky/banner.txt|' /etc/ssh/sshd_config
+  sed -i 's|^Banner .*|Banner /etc/nathanfarizky/banner-plain.txt|' /etc/ssh/sshd_config
 else
-  echo 'Banner /etc/nathanfarizky/banner.txt' >> /etc/ssh/sshd_config
+  echo 'Banner /etc/nathanfarizky/banner-plain.txt' >> /etc/ssh/sshd_config
 fi
 sshd -t && systemctl restart ssh || true
 
-# ---------- SSH WebSocket proxy (WS-ePRO) port 8880 -> 127.0.0.1:22 ----------
+# ---------- SSH WebSocket proxy (WS-ePRO) port 8880 -> Dropbear 127.0.0.1:109 ----------
 cat > /usr/local/sbin/sshws.py <<'PY'
 #!/usr/bin/env python3
 import socket, threading
 LISTEN = ("0.0.0.0", 8880)
-TARGET = ("127.0.0.1", 22)
+TARGET = ("127.0.0.1", 109)
 RESP = b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n"
 def pipe(a, b):
     try:
