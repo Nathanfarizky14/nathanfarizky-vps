@@ -78,7 +78,7 @@ esac
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
 # Hanya install paket yang diperlukan, TANPA upgrade sistem/kernel.
-apt-get install -y nginx dropbear haproxy stunnel4 squid jq python3 curl unzip openssl ca-certificates cron socat
+apt-get install -y nginx dropbear haproxy stunnel4 squid jq python3 curl unzip openssl ca-certificates cron socat iptables
 # Alat build hanya untuk BadVPN udpgw (tanpa upgrade sistem/kernel).
 apt-get install -y cmake gcc make git || echo "PERINGATAN: alat build BadVPN gagal dipasang, BadVPN dilewati."
 

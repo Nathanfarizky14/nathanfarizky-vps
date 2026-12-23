@@ -9,7 +9,7 @@ pola umum script tunneling komunitas.
 - Domain sudah diarahkan ke IP VPS (mis. lewat Cloudflare):
   - `sgp01.domainmu.biz.id` → IP VPS, **DNS only** (direct)
   - `*.sgp01.domainmu.biz.id` → IP VPS, **Proxied**
-  - `ns.sgp01.domainmu.biz.id` → IP VPS, **DNS only** (SlowDNS)
+  - `ns.sgp01.domainmu.biz.id` → record **NS** ke `sgp01.domainmu.biz.id` (SlowDNS)
 
 ## Install
 
@@ -52,9 +52,6 @@ Yang dipasang:
 - Menu ke `/usr/local/sbin/menu`, data akun `/etc/nathanfarizky/accounts.txt`
 
 ## Pakai
-Menu muncul otomatis setiap root login interaktif ke VPS
-(keluar menu dengan `00` untuk kembali ke prompt shell).
-Manual juga bisa:
 ```bash
 menu
 ```
@@ -65,7 +62,7 @@ hasil akun dicetak siap copy termasuk link vmess/vless/trojan/ss.
 Masa aktif yang diatur hanya masa aktif **akun pelanggan**, bukan script-nya.
 
 ## Catatan jujur
-- SlowDNS: menu info saja (placeholder), server SlowDNS belum dipasang.
+- SlowDNS (dnstt): aktifkan/nonaktifkan dari menu 11, opsional. UDP 53 -> 5300, forward ke SSH 22, public key tampil di menu.
 - Speedtest memakai `speedtest-cli` bila terpasang; bila tidak, fallback ping.
 - Sertifikat origin self-signed: client pakai `skip-cert-verify: true`
   bila SNI tidak sama dengan domain, atau pasang sertifikat asli di
@@ -116,5 +113,5 @@ client lalu perlu `skip-cert-verify: true`.
 - OpenVPN: belum dipasang. SSH SSL sudah via stunnel 445; untuk
   OpenVPN TCP, pasang openvpn sendiri lalu arahkan stunnel/service
   terpisah ke port-nya.
-- SlowDNS: menu info saja (placeholder), server belum dipasang.
+- SlowDNS (dnstt) opsional dari menu 11; butuh record NS ns.<domain> -> <domain>.
 - Hysteria2/TUIC/Sing-box: belum; core tetap Xray.

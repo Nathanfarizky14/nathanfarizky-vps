@@ -411,13 +411,95 @@ cek_vps() {
   ping -c 3 8.8.8.8
 }
 
+slowdns_install_binary() {
+  [ -x /usr/local/bin/dnstt-server ] && return 0
+  echo "${C_INFO}Mengunduh & membangun dnstt-server (sekali saja, mohon tunggu)...${R}"
+  local arch gover=1.22.12 tmp
+  case "$(uname -m)" in
+    x86_64) arch=amd64;;
+    aarch64|arm64) arch=arm64;;
+    *) echo "${C_ERR}Arsitektur $(uname -m) tidak didukung.${R}"; return 1;;
+  esac
+  command -v git >/dev/null || { apt-get update -y && apt-get install -y git; } || return 1
+  tmp=$(mktemp -d)
+  if ! curl -fsSL "https://go.dev/dl/go${gover}.linux-${arch}.tar.gz" -o "$tmp/go.tgz"; then
+    echo "${C_ERR}Gagal mengunduh Go.${R}"; rm -rf "$tmp"; return 1
+  fi
+  tar -C "$tmp" -xzf "$tmp/go.tgz" || { rm -rf "$tmp"; return 1; }
+  git clone https://www.bamsoftware.com/git/dnstt.git "$tmp/dnstt" >/dev/null 2>&1 || { echo "${C_ERR}Gagal mengunduh source dnstt.${R}"; rm -rf "$tmp"; return 1; }
+  (cd "$tmp/dnstt/dnstt-server" && HOME="$tmp" GOPATH="$tmp/gopath" GOCACHE="$tmp/gocache" "$tmp/go/bin/go" build -trimpath -ldflags="-s -w" -o /usr/local/bin/dnstt-server .) || { echo "${C_ERR}Gagal membangun dnstt-server.${R}"; rm -rf "$tmp"; return 1; }
+  chmod +x /usr/local/bin/dnstt-server
+  rm -rf "$tmp"
+  echo "${C_OK}dnstt-server terpasang.${R}"
+}
+
+slowdns_enable() {
+  slowdns_install_binary || return 1
+  if [ ! -s "$BASE/slowdns.key" ] || [ ! -s "$BASE/slowdns.pub" ]; then
+    /usr/local/bin/dnstt-server -gen-key -privkey-file "$BASE/slowdns.key" -pubkey-file "$BASE/slowdns.pub" >/dev/null || return 1
+    chmod 600 "$BASE/slowdns.key"
+  fi
+  cp "$BASE/slowdns.pub" "$BASE/slowdns-key"
+  cat > /etc/systemd/system/slowdns.service <<EOF
+[Unit]
+Description=SlowDNS (dnstt) Nathanfarizky
+After=network.target
+
+[Service]
+Type=simple
+ExecStartPre=/bin/sh -c "/usr/sbin/iptables -t nat -C PREROUTING -p udp --dport 53 -j REDIRECT --to-ports 5300 2>/dev/null || /usr/sbin/iptables -t nat -A PREROUTING -p udp --dport 53 -j REDIRECT --to-ports 5300"
+ExecStart=/usr/local/bin/dnstt-server -udp :5300 -privkey-file $BASE/slowdns.key $NSDOMAIN 127.0.0.1:22
+ExecStopPost=/bin/sh -c "/usr/sbin/iptables -t nat -D PREROUTING -p udp --dport 53 -j REDIRECT --to-ports 5300 2>/dev/null || true"
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl daemon-reload
+  systemctl enable slowdns >/dev/null 2>&1
+  systemctl restart slowdns
+  sleep 2
+  if [ "$(systemctl is-active slowdns)" = "active" ]; then
+    echo "${C_OK}SlowDNS AKTIF.${R}"
+    slowdns_info
+  else
+    echo "${C_ERR}SlowDNS gagal aktif. Cek: journalctl -u slowdns -n 30${R}"
+    return 1
+  fi
+}
+
+slowdns_disable() {
+  systemctl disable --now slowdns >/dev/null 2>&1
+  echo "${C_WARN}SlowDNS dinonaktifkan.${R}"
+}
+
+slowdns_info() {
+  echo "${C_INFO}  Status     : $(svc slowdns)${R}"
+  echo "${C_INFO}  NS Domain  : $NSDOMAIN${R}"
+  echo "${C_INFO}  Public Key : $(cat "$BASE/slowdns.pub" 2>/dev/null || echo '-')${R}"
+  echo "${C_INFO}  Port       : UDP 53 -> 5300, forward ke SSH 22${R}"
+  echo "${C_WARN}  DNS wajib  : record NS $NSDOMAIN -> $DOMAIN${R}"
+  echo "${C_WARN}               record A $DOMAIN -> IP VPS (DNS only)${R}"
+}
+
 slowdns_menu() {
-  banner
-  echo "${C_HEAD}  MENU SLOWDNS${R}"
-  echo "${C_INFO}  NS Domain : $NSDOMAIN${R}"
-  echo "${C_INFO}  Status    : $(svc slowdns)${R}"
-  echo "${C_WARN}  Catatan   : SlowDNS belum dipasang installer ini (placeholder).${R}"
-  echo "${C_WARN}  Pastikan record A $NSDOMAIN -> IP VPS (DNS only) di Cloudflare.${R}"
+  while true; do
+    banner
+    echo "${C_HEAD}  MENU SLOWDNS${R}"
+    slowdns_info
+    echo
+    echo "${C_MENU}  [1]${R} ${C_OK}Aktifkan SlowDNS${R}"
+    echo "${C_MENU}  [2]${R} ${C_OK}Nonaktifkan SlowDNS${R}"
+    echo "${C_MENU}  [0]${R} ${C_OK}Kembali${R}"
+    read -rp "Pilih: " c
+    case $c in
+      1) slowdns_enable; read -rp "Enter..." _;;
+      2) slowdns_disable; read -rp "Enter..." _;;
+      0) break;;
+      *) echo "${C_ERR}Pilihan salah.${R}"; sleep 1;;
+    esac
+  done
 }
 
 license_lock
@@ -445,7 +527,7 @@ while true; do
     8|08) utility;;
     9|09) read -rp "Yakin reboot VPS? (y/n): " y; [ "$y" = y ] && reboot;;
     10) cek_vps; read -rp "Enter..." _;;
-    11) slowdns_menu; read -rp "Enter..." _;;
+    11) slowdns_menu;;
     0|00) echo "${C_OK}Sampai jumpa.${R}"; exit 0;;
     *) echo "${C_ERR}Pilihan salah.${R}"; sleep 1;;
   esac
