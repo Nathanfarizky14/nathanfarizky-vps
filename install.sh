@@ -409,6 +409,23 @@ else
   exit 1
 fi
 
+# ---------- Menu otomatis saat login interaktif ----------
+# Snippet di /root/.bashrc: menu langsung muncul saat root login
+# interaktif (tty), sekali per sesi. Keluar menu (00) kembali ke
+# prompt shell. Koneksi non-interaktif (perintah SSH, scp, cron)
+# tidak memunculkan menu. Idempotent: tidak ditambah dua kali.
+if ! grep -q "NATHANFARIZKY_MENU_SHOWN" /root/.bashrc 2>/dev/null; then
+  cat >> /root/.bashrc <<'AUTOMENU'
+
+# Menu Nathanfarizky otomatis saat login interaktif
+if [ -t 0 ] && [ -t 1 ] && [ -z "$NATHANFARIZKY_MENU_SHOWN" ]; then
+  export NATHANFARIZKY_MENU_SHOWN=1
+  menu
+fi
+AUTOMENU
+  echo "Menu otomatis saat login terpasang di /root/.bashrc."
+fi
+
 # ---------- Aktifkan layanan (tanpa reboot) ----------
 systemctl daemon-reload
 systemctl enable xray nginx haproxy dropbear sshws stunnel4 cron >/dev/null 2>&1 || true
@@ -426,7 +443,7 @@ echo "=============================================="
 echo "  INSTALASI SELESAI - NATHANFARIZKY VPN"
 echo "  Domain    : $DOMAIN"
 echo "  NS Domain : $NSDOMAIN"
-echo "  Ketik 'menu' untuk membuka menu."
+echo "  Menu muncul otomatis saat login, atau ketik 'menu'."
 echo "  Lifetime, tanpa masa aktif."
 echo "=============================================="
 for s in xray nginx haproxy dropbear sshws stunnel4 badvpn@7100; do

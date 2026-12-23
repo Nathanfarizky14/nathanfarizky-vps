@@ -52,6 +52,9 @@ Yang dipasang:
 - Menu ke `/usr/local/sbin/menu`, data akun `/etc/nathanfarizky/accounts.txt`
 
 ## Pakai
+Menu muncul otomatis setiap root login interaktif ke VPS
+(keluar menu dengan `00` untuk kembali ke prompt shell).
+Manual juga bisa:
 ```bash
 menu
 ```
