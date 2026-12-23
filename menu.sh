@@ -306,6 +306,26 @@ EOF
   [ "$n" = 0 ] && echo "${C_WARN} Belum ada akun $1.${R}"
 }
 
+print_ssh() { # user pass days
+  echo "${C_CARD}══════════ AKUN SSH ══════════${R}"
+  card_row "Username" "$1" "$C_OK"
+  card_row "Password" "$2" "$C_WARN"
+  card_row "Server" "$DOMAIN" "$C_MENU"
+  card_row "Port SSH" "22   Dropbear: 109/143" "$C_PINK"
+  card_row "SSH-SSL" "443 444 445 777 8443" "$C_OK"
+  card_row "SSH-WS" "80 8080 8880 (/ssh-ws)  WSS: 443" "$C_MENU"
+  card_row "Proxy" "8000 8080 3128 (Squid)" "$C_PINK"
+  card_row "SlowDNS" "$NSDOMAIN" "$C_OK"
+  echo "${C_HEAD} Format HTTP Custom (domain sama):${R}"
+  card_row "443 WSS" "$DOMAIN:443@$1:$2" "$C_OK"
+  echo "${C_WARN}              (centang SSL + Use Payload)${R}"
+  card_row "80 WS" "$DOMAIN:80@$1:$2" "$C_MENU"
+  echo "${C_WARN}              (centang Use Payload, tanpa SSL)${R}"
+  card_row "Payload" "GET /ssh-ws HTTP/1.1[crlf]Host: $DOMAIN[crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]" "$C_PINK"
+  card_row "Exp akun" "$(date -d "+$3 days" '+%d-%m-%Y')" "$C_OK"
+  echo "${C_CARD}══════════════════════════════${R}"
+}
+
 add_ssh() {
   local user pass days
   read -rp "Username: " user; [ -z "$user" ] && return
@@ -316,23 +336,7 @@ add_ssh() {
   chage -E "$(date -d "+$days days" '+%Y-%m-%d')" "$user" 2>/dev/null || true
   sed -i "/^ssh|$user|/d" "$DB"
   echo "ssh|$user|$pass|$(date -d "+$days days" '+%Y-%m-%d')" >> "$DB"
-  echo "${C_CARD}══════════ AKUN SSH ══════════${R}"
-  card_row "Username" "$user" "$C_OK"
-  card_row "Password" "$pass" "$C_WARN"
-  card_row "Server" "$DOMAIN" "$C_MENU"
-  card_row "Port SSH" "22   Dropbear: 109/143" "$C_PINK"
-  card_row "SSH-SSL" "443 444 445 777 8443" "$C_OK"
-  card_row "SSH-WS" "80 8080 8880 (/ssh-ws)  WSS: 443" "$C_MENU"
-  card_row "Proxy" "8000 8080 3128 (Squid)" "$C_PINK"
-  card_row "SlowDNS" "$NSDOMAIN" "$C_OK"
-  echo "${C_HEAD} Format HTTP Custom (domain sama):${R}"
-  card_row "443 WSS" "$DOMAIN:443@$user:$pass" "$C_OK"
-  echo "${C_WARN}              (centang SSL + Use Payload)${R}"
-  card_row "80 WS" "$DOMAIN:80@$user:$pass" "$C_MENU"
-  echo "${C_WARN}              (centang Use Payload, tanpa SSL)${R}"
-  card_row "Payload" "GET /ssh-ws HTTP/1.1[crlf]Host: $DOMAIN[crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]" "$C_PINK"
-  card_row "Exp akun" "$(date -d "+$days days" '+%d-%m-%Y')" "$C_OK"
-  echo "${C_CARD}══════════════════════════════${R}"
+  print_ssh "$user" "$pass" "$days"
 }
 del_ssh() {
   list_ssh
@@ -362,28 +366,92 @@ submenu() { # judul proto
   done
 }
 
-trial() {
-  local user secret days c
-  banner
-  echo "${C_HEAD}  MENU TRIAL${R}"
-  printf ' %b[1]%b %b1 hari%b\n' "$C_ERR" "$R" "$C_OK" "$R"
-  printf ' %b[2]%b %b2 hari%b\n' "$C_ERR" "$R" "$C_OK" "$R"
-  printf ' %b[3]%b %b3 hari%b\n' "$C_ERR" "$R" "$C_OK" "$R"
-  printf ' %b[0]%b %bKembali%b\n' "$C_ERR" "$R" "$C_OK" "$R"
-  read -rp " Pilih: " c
-  case $c in
-    1) days=1;;
-    2) days=2;;
-    3) days=3;;
-    0) return;;
-    *) echo "${C_ERR}Pilihan salah.${R}"; return;;
-  esac
+trial_create() { # proto days
+  local proto=$1 days=$2 user secret pass
   user="trial$(openssl rand -hex 3)"
-  secret=$(openssl rand -hex 8)
-  xray_edit add trojan "$user" "$secret"
-  echo "trojan|$user|$secret|$(date -d "+$days days" '+%Y-%m-%d')" >> "$DB"
-  echo "${C_OK}Akun trial Trojan $days hari:${R}"
-  print_xray trojan "$user" "$secret" "$days"
+  if [ "$proto" = ssh ]; then
+    pass=$(openssl rand -hex 4)
+    id "$user" >/dev/null 2>&1 || useradd -M -s /bin/false "$user"
+    echo "$user:$pass" | chpasswd
+    chage -E "$(date -d "+$days days" '+%Y-%m-%d')" "$user" 2>/dev/null || true
+    echo "ssh|$user|$pass|$(date -d "+$days days" '+%Y-%m-%d')" >> "$DB"
+    echo "${C_OK}Akun trial SSH $days hari:${R}"
+    print_ssh "$user" "$pass" "$days"
+  else
+    if [ "$proto" = vmess ] || [ "$proto" = vless ]; then
+      secret=$(cat /proc/sys/kernel/random/uuid)
+    else
+      secret=$(openssl rand -hex 8)
+    fi
+    xray_edit add "$proto" "$user" "$secret"
+    echo "$proto|$user|$secret|$(date -d "+$days days" '+%Y-%m-%d')" >> "$DB"
+    echo "${C_OK}Akun trial ${proto^^} $days hari:${R}"
+    print_xray "$proto" "$user" "$secret" "$days"
+  fi
+}
+
+trial_delete() {
+  echo "${C_HEAD}--- List Akun Trial ---${R}"
+  printf ' %b%-4s %-10s %-16s %-12s %s%b\n' "$C_WARN" "No" "Proto" "Username" "Exp" "Sisa" "$R"
+  local n=0 proto user exp sisa today
+  today=$(date '+%Y-%m-%d')
+  while IFS='|' read -r proto user _ exp; do
+    [ -z "$user" ] && continue
+    n=$((n+1))
+    sisa=$(( ( $(date -d "$exp" +%s) - $(date -d "$today" +%s) ) / 86400 ))
+    printf ' %b%-4s%b %b%-10s%b %b%-16s%b %b%-12s%b %b%s hari%b\n' \
+      "$C_ERR" "$n" "$R" "$C_MENU" "$proto" "$R" "$C_OK" "$user" "$R" "$C_MENU" "$exp" "$R" "$C_PINK" "$sisa" "$R"
+  done <<EOF
+$(grep -E '^[a-z]+\|trial' "$DB")
+EOF
+  if [ "$n" = 0 ]; then echo "${C_WARN} Belum ada akun trial.${R}"; return; fi
+  read -rp "Username trial yang dihapus: " user
+  [ -z "$user" ] && return
+  proto=$(grep -E "^[a-z]+\|$user\|" "$DB" | cut -d'|' -f1 | head -1)
+  case "$user" in trial*) ;; *) proto="";; esac
+  if [ -z "$proto" ]; then echo "${C_WARN}Akun trial $user tidak ditemukan. Ketik username persis seperti di list.${R}"; return; fi
+  if [ "$proto" = ssh ]; then
+    userdel "$user" 2>/dev/null || true
+  else
+    xray_edit del "$proto" "$user" ""
+  fi
+  sed -i "/^$proto|$user|/d" "$DB"
+  echo "${C_OK}Akun trial $user ($proto) dihapus.${R}"
+}
+
+trial() {
+  local c days proto
+  while true; do
+    banner
+    echo "${C_HEAD}  MENU TRIAL${R}"
+    printf ' %b[1]%b %bTrial 1 hari%b\n' "$C_ERR" "$R" "$C_OK" "$R"
+    printf ' %b[2]%b %bTrial 2 hari%b\n' "$C_ERR" "$R" "$C_OK" "$R"
+    printf ' %b[3]%b %bTrial 3 hari%b\n' "$C_ERR" "$R" "$C_OK" "$R"
+    printf ' %b[4]%b %bHapus Trial%b\n' "$C_ERR" "$R" "$C_WARN" "$R"
+    printf ' %b[0]%b %bKembali%b\n' "$C_ERR" "$R" "$C_OK" "$R"
+    read -rp " Pilih: " c
+    case $c in
+      1) days=1;; 2) days=2;; 3) days=3;;
+      4) trial_delete; read -rp "Enter untuk lanjut..." _; continue;;
+      0) return;;
+      *) echo "${C_ERR}Pilihan salah.${R}"; sleep 1; continue;;
+    esac
+    echo "${C_HEAD}  Trial $days hari, pilih protokol:${R}"
+    printf ' %b[1]%b %bSSH%b\n' "$C_ERR" "$R" "$C_OK" "$R"
+    printf ' %b[2]%b %bVMess%b\n' "$C_ERR" "$R" "$C_OK" "$R"
+    printf ' %b[3]%b %bVLESS%b\n' "$C_ERR" "$R" "$C_OK" "$R"
+    printf ' %b[4]%b %bTrojan%b\n' "$C_ERR" "$R" "$C_OK" "$R"
+    printf ' %b[5]%b %bSSWS%b\n' "$C_ERR" "$R" "$C_OK" "$R"
+    printf ' %b[0]%b %bKembali%b\n' "$C_ERR" "$R" "$C_OK" "$R"
+    read -rp " Pilih: " c
+    case $c in
+      1) proto=ssh;; 2) proto=vmess;; 3) proto=vless;; 4) proto=trojan;; 5) proto=ss;;
+      0) continue;;
+      *) echo "${C_ERR}Pilihan salah.${R}"; sleep 1; continue;;
+    esac
+    trial_create "$proto" "$days"
+    read -rp "Enter untuk lanjut..." _
+  done
 }
 
 speedtest() {
@@ -557,7 +625,7 @@ while true; do
     3|03) submenu "MENU VLESS" vless;;
     4|04) submenu "MENU TROJAN" trojan;;
     5|05) submenu "MENU SSWS" ss;;
-    6|06) trial; read -rp "Enter..." _;;
+    6|06) trial;;
     7|07) speedtest; read -rp "Enter..." _;;
     8|08) utility;;
     9|09) read -rp "Yakin reboot VPS? (y/n): " y; [ "$y" = y ] && reboot;;
