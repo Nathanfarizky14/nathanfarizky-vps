@@ -219,6 +219,17 @@ add_ssh() {
   echo "${C_INFO} SSH-SSL  : 443(SNI ssh) 444 445 777 8443${R}"
   echo "${C_INFO} SSH-WS   : 80 8080 8880 (/ssh-ws)  WSS: 443${R}"
   echo "${C_INFO} Proxy    : 8000 8080 3128 (Squid)${R}"
+  local sshdomain
+  case "$DOMAIN" in
+    *.*.*) sshdomain="ssh.${DOMAIN#*.}" ;;
+    *)     sshdomain="ssh.$DOMAIN" ;;
+  esac
+  echo "${C_HEAD} Format HTTP Custom:${R}"
+  echo "${C_INFO} 443 SSL  : $sshdomain:443@$user:$pass${R}"
+  echo "${C_INFO}            (centang SSL, tanpa payload)${R}"
+  echo "${C_INFO} 80 WS    : $DOMAIN:80@$user:$pass${R}"
+  echo "${C_INFO}            (centang Use Payload, tanpa SSL)${R}"
+  echo "${C_INFO} Payload  : GET /ssh-ws HTTP/1.1[crlf]Host: $DOMAIN[crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]${R}"
   echo "${C_INFO} Exp akun : $(date -d "+$days days" '+%d-%m-%Y')${R}"
   echo "${C_CARD}══════════════════════════════${R}"
 }
