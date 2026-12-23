@@ -1,117 +1,123 @@
 # NATHANFARIZKY VPN PREMIUM
 
-Script VPS tunneling **lifetime**: tanpa masa aktif script, tanpa lisensi,
-tanpa whitelist IP. Ditulis dari nol (clean-room), tampilan menu mengikuti
-pola umum script tunneling komunitas.
+Script VPS tunneling dengan **lisensi per IP VPS**: hanya IP yang
+terdaftar di `whitelist.txt` yang bisa install dan membuka menu,
+dengan masa aktif per IP (atau `lifetime` untuk pemilik).
+
+## Fitur
+
+- **SSH** lengkap: OpenSSH 22, Dropbear 109/143, SSH-SSL (stunnel)
+  443/444/445/777/8443, SSH-WS 80/8080/8880, SSH-WSS 443,
+  SSH via HTTP proxy Squid 3128/8000/8080, SlowDNS (dnstt)
+- **Xray**: VMess, VLESS, Trojan, Shadowsocks — WebSocket + gRPC,
+  TLS 443 dan non-TLS 80
+- **Menu berwarna** gaya autoscript premium, muncul otomatis saat
+  login root; dashboard menampilkan nama lisensi, masa aktif,
+  jumlah akun, dan status semua layanan
+- **Tambah/hapus akun Xray tanpa restart** (live via Xray API),
+  koneksi pelanggan tidak putus
+- **Trial** 1/2/3 hari untuk SSH/VMess/VLESS/Trojan/SSWS,
+  plus menu Hapus Trial
+- **List akun** lengkap: username, password, tanggal exp, sisa hari
+- **Speedtest** berwarna: ping, download, upload (Cloudflare)
+- **Banner SSH** HTML berwarna (Server Message di HTTP Custom)
+- BadVPN udpgw 7100/7200/7300, cron auto-expire + auto-restart
+- Sertifikat Let's Encrypt otomatis via acme.sh
+
+## Lisensi IP
+
+Daftar IP ada di `whitelist.txt`, format:
+
+```
+IP|masa-aktif|nama
+91.124.85.70|lifetime|NathanStore
+1.2.3.4|2027-01-23|Pembeli A
+```
+
+- IP tidak terdaftar / masa aktif habis: installer menolak install
+  dan menu terkunci, muncul kontak WhatsApp untuk beli/perpanjang
+- Dashboard menu menampilkan nama lisensi dan sisa masa aktif
+- Perpanjangan cukup ubah tanggal di `whitelist.txt`
+  (terbaca paling lambat besoknya, cache lisensi 1 hari)
+
+Beli lisensi: wa.me/6281241188812
 
 ## Syarat
-- Ubuntu 20.04 (fresh), root, RAM ≥ 1 GB
-- Domain sudah diarahkan ke IP VPS (mis. lewat Cloudflare):
-  - `sgp01.domainmu.biz.id` → IP VPS, **DNS only** (direct)
-  - `*.sgp01.domainmu.biz.id` → IP VPS, **Proxied**
-  - `ns.sgp01.domainmu.biz.id` → record **NS** ke `sgp01.domainmu.biz.id` (SlowDNS)
+
+- Ubuntu/Debian fresh, root, RAM ≥ 1 GB
+- IP VPS sudah didaftarkan di `whitelist.txt`
+- DNS (mis. Cloudflare), semua **DNS only** saat install:
+  - `sgp01.domainmu.biz.id` → A ke IP VPS
+  - `ssh.domainmu.biz.id` → A ke IP VPS (SSH-SSL 443 via SNI)
+  - `ns.sgp01.domainmu.biz.id` → record **NS** ke
+    `sgp01.domainmu.biz.id` (SlowDNS, bila mau dipakai)
 
 ## Install
 
-### Satu perintah dari GitHub (setelah repo dibuat)
-Login root ke VPS, lalu jalankan satu perintah ini
-(ganti `https://raw.githubusercontent.com/Nathanfarizky14/nathanfarizky-vps/main` dengan URL raw repo, contoh
-`https://raw.githubusercontent.com/USERNAME/nathanfarizky-vps/main`):
+Login root ke VPS, jalankan satu perintah:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Nathanfarizky14/nathanfarizky-vps/main/install.sh | bash
-# isi Domain dan NS domain saat ditanya
 ```
 
-Installer akan mengunduh `menu.sh` otomatis dari `$REPO_RAW`
-(variabel di bagian atas `install.sh`, diisi URL raw repo yang sama),
-memverifikasi syntax-nya (`bash -n`), lalu memasangnya ke
-`/usr/local/sbin/menu`. Setelah selesai ketik `menu`.
+Installer mengecek lisensi IP dulu, lalu menanyakan Domain dan
+NS domain. Sisanya otomatis: Xray, nginx, HAProxy, stunnel, Squid,
+Dropbear, SSH-WS proxy, BadVPN, banner, cron, menu, dan menu
+otomatis muncul tiap login root. Installer tidak melakukan
+apt upgrade, tidak upgrade kernel, dan tidak reboot otomatis.
 
-### Manual (clone)
-```bash
-git clone https://github.com/USERNAME/nathanfarizky-vps.git
-cd nathanfarizky-vps
-bash install.sh
-# isi Domain dan NS domain saat ditanya
-# menu.sh lokal di sebelah install.sh dipakai langsung
-```
-Installer terbuka dan bisa dibaca. Ia **tidak** melakukan apt upgrade /
-dist-upgrade, tidak upgrade kernel, tidak reboot otomatis, dan tidak
-mengubah root login / konfigurasi sshd.
-
-Yang dipasang:
-- Xray: VMess `/vmess`, VLESS `/vless`, Trojan `/trojan-ws`,
-  Shadowsocks `/ss-ws` (WebSocket) + gRPC `vmess-grpc`, `vless-grpc`,
-  `trojan-grpc`, `ss-grpc`
-- Nginx TLS (8443 di belakang HAProxy) + non-TLS 8080, reverse proxy WS/gRPC
-- HAProxy 443 memilah ALPN h2 (gRPC) vs http/1.1 (WS), port 80 → nginx 8080
-- Dropbear 109/143, SSH WebSocket proxy (WS-ePRO) 8880 → SSH 22, stunnel SSH-SSL 445
-- BadVPN udpgw 7100/7200/7300, cron auto-expire + auto-restart
-- Sertifikat Let's Encrypt via acme.sh (fallback self-signed 10 tahun)
-- Menu ke `/usr/local/sbin/menu`, data akun `/etc/nathanfarizky/accounts.txt`
-
-## Pakai
-```bash
-menu
-```
-Menu: 01 SSH, 02 VMess, 03 VLESS, 04 Trojan, 05 SSWS, 06 Trial,
-07 Speedtest, 08 Utility, 09 Reboot VPS, 10 Cek VPS, 11 SlowDNS, 00 Exit.
-Tambah akun Xray langsung mengedit `/etc/xray/config.json` dan restart Xray;
-hasil akun dicetak siap copy termasuk link vmess/vless/trojan/ss.
-Masa aktif yang diatur hanya masa aktif **akun pelanggan**, bukan script-nya.
-
-## Catatan jujur
-- SlowDNS (dnstt): aktifkan/nonaktifkan dari menu 11, opsional. UDP 53 -> 5300, forward ke SSH 22, public key tampil di menu.
-- Speedtest memakai `speedtest-cli` bila terpasang; bila tidak, fallback ping.
-- Sertifikat origin self-signed: client pakai `skip-cert-verify: true`
-  bila SNI tidak sama dengan domain, atau pasang sertifikat asli di
-  `/etc/xray/cert.pem` + `/etc/xray/key.pem` lalu restart nginx.
-- Backup sebelum install di VPS yang sudah berjalan; installer menimpa
-  konfigurasi nginx/haproxy/xray yang ada.
-
-## Arsitektur modern (pengganti sslh)
+## Menu
 
 ```
-Koneksi masuk 443 -> HAProxy (membaca SNI + ALPN dari ClientHello,
-                     passthrough tanpa dekripsi)
-  ALPN h2        -> nginx TLS 127.0.0.1:8443 -> Xray gRPC
-                    (vmess-grpc / vless-grpc / trojan-grpc / ss-grpc)
-  ALPN http/1.1  -> nginx TLS 127.0.0.1:8443 -> Xray WebSocket
-                    (path /vmess /vless /trojan-ws /ss-ws)
-  tanpa ALPN     -> backend WS (default)
-Koneksi masuk 80  -> HAProxy -> nginx 127.0.0.1:8080 -> Xray WS non-TLS
-SSH SSL 445       -> stunnel -> OpenSSH 127.0.0.1:22
-SSH WS 8880       -> sshws proxy -> OpenSSH 22 ; Dropbear 109/143
-BadVPN udpgw      -> 127.0.0.1:7100 / 7200 / 7300 (UDP gateway)
+01 MENU SSH      07 SPEEDTEST
+02 MENU VMESS    08 MENU UTILITY
+03 MENU VLESS    09 REBOOT VPS
+04 MENU TROJAN   10 CEK VPS
+05 MENU SSWS     11 MENU SLOWDNS
+06 MENU TRIAL    00 EXIT MENU
 ```
 
-TLS diterminasi di nginx. HAProxy hanya memilah berdasarkan ALPN,
-jadi satu port 443 melayani gRPC dan WebSocket sekaligus tanpa sslh.
+- Menu 01–05: tambah/hapus/list akun, hasil akun siap copy
+  (format HTTP Custom + payload untuk SSH, link untuk Xray)
+- Menu 06 Trial: pilih durasi 1/2/3 hari, lalu protokol
+  (SSH/VMess/VLESS/Trojan/SSWS); ada Hapus Trial
+- Menu 11 SlowDNS: aktifkan/nonaktifkan SlowDNS (dnstt),
+  opsional. Pertama kali aktif otomatis membangun dnstt-server,
+  membuat keypair, dan memasang service. UDP 53 → 5300,
+  forward ke Dropbear 109. Public key dan NS domain tampil di menu
 
-## SSL otomatis (Let's Encrypt)
-Installer menjalankan acme.sh mode standalone untuk domain VPS.
-**Saat instalasi, record domain di Cloudflare harus DNS only**
-(awan abu-abu, proxy mati) supaya validasi HTTP-01 sampai ke VPS;
-setelah sertifikat terbit, record wildcard/bug boleh Proxied lagi.
-Perpanjangan otomatis via cron acme.sh (03.17 harian, reload nginx).
-Bila penerbitan gagal (DNS masih Proxied, port 80 tertutup), installer
-jatuh ke sertifikat self-signed 10 tahun dan memberi peringatan;
-client lalu perlu `skip-cert-verify: true`.
+## Format HTTP Custom (akun SSH)
 
-## BadVPN & cron
-- BadVPN udpgw dibangun dari sumber resmi ambrop72/badvpn (target
-  udpgw saja), service systemd `badvpn@7100`, `badvpn@7200`,
-  `badvpn@7300`. Bila build/unduh gagal, unit tetap dipasang dan
-  installer memberi peringatan (jujur: udpgw tidak jalan sampai
-  binary ada di `/usr/local/bin/badvpn-udpgw`).
-- Cron `/etc/cron.d/nathanfarizky`: 00.05 auto-delete akun expired
-  (dari `accounts.txt`, termasuk user SSH dan client Xray),
-  04.00 auto-restart layanan (tanpa reboot VPS).
+```
+443 WSS : domain:443@user:pass   (centang SSL + Use Payload)
+80 WS   : domain:80@user:pass    (centang Use Payload, tanpa SSL)
+Payload : GET /ssh-ws HTTP/1.1[crlf]Host: domain[crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]
+```
 
-## Opsional / belum dipasang
-- OpenVPN: belum dipasang. SSH SSL sudah via stunnel 445; untuk
-  OpenVPN TCP, pasang openvpn sendiri lalu arahkan stunnel/service
-  terpisah ke port-nya.
-- SlowDNS (dnstt) opsional dari menu 11; butuh record NS ns.<domain> -> <domain>.
-- Hysteria2/TUIC/Sing-box: belum; core tetap Xray.
+## Arsitektur
+
+```
+443 -> HAProxy (SNI + ALPN, passthrough tanpa dekripsi)
+  SNI ssh.*      -> stunnel 127.0.0.1:4443 -> Dropbear 109
+  ALPN h2        -> nginx TLS 127.0.0.1:18443 -> Xray gRPC
+  ALPN http/1.1  -> nginx TLS 127.0.0.1:18443 -> Xray WS / SSH-WSS
+80  -> HAProxy -> nginx 127.0.0.1:18080 -> Xray WS / SSH-WS
+8080 -> HAProxy: CONNECT -> Squid 3128, lainnya -> nginx HTTP
+UDP 53 -> iptables REDIRECT 5300 -> dnstt (SlowDNS) -> Dropbear 109
+```
+
+Xray di 127.0.0.1:10001–10008, API di 127.0.0.1:10000
+(localhost saja) untuk tambah/hapus akun live tanpa restart.
+
+## Catatan
+
+- Data akun: `/etc/nathanfarizky/accounts.txt`
+  (format `proto|user|secret|YYYY-MM-DD`)
+- Cron: 00.05 hapus akun expired, 04.00 restart layanan,
+  perpanjangan sertifikat acme.sh 03.17
+- Saat install, record domain harus DNS only agar validasi
+  Let's Encrypt berhasil; bila gagal, fallback self-signed dan
+  client perlu `skip-cert-verify: true`
+- Backup dulu sebelum install di VPS yang sudah berjalan;
+  installer menimpa konfigurasi nginx/haproxy/xray yang ada
+- OpenVPN dan Hysteria2/TUIC belum dipasang; core tetap Xray
