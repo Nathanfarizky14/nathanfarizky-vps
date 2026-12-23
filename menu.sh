@@ -30,6 +30,34 @@ else
   C_HEAD=''; C_CARD=''; C_OK=''; C_WARN=''; C_ERR=''; C_PINK=''; GREEN=''; RED=''
 fi
 
+# --- Kunci menu bila lisensi IP kedaluwarsa / tidak terdaftar ---
+license_lock() {
+  local licfile="$BASE/license" myip line exp today
+  if [ ! -s "$licfile" ] || [ -n "$(find "$licfile" -mmin +1440 2>/dev/null)" ]; then
+    curl -fsS --max-time 5 https://raw.githubusercontent.com/Nathanfarizky14/nathanfarizky-vps/main/whitelist.txt -o "$licfile.tmp" 2>/dev/null && mv "$licfile.tmp" "$licfile" || rm -f "$licfile.tmp"
+  fi
+  [ -s "$licfile" ] || return 0
+  myip=$(jq -r '.query // empty' "$BASE/ipinfo" 2>/dev/null)
+  [ -z "$myip" ] && myip=$(curl -fsS --max-time 5 https://api.ipify.org 2>/dev/null)
+  [ -z "$myip" ] && return 0
+  line=$(grep -v '^#' "$licfile" | grep -E "^$myip(\||$)" | head -1)
+  exp=$(echo "$line" | cut -d'|' -f2)
+  today=$(date '+%Y-%m-%d')
+  if [ -z "$line" ] || { [ -n "$exp" ] && [ "$exp" != "lifetime" ] && [[ "$exp" < "$today" ]]; }; then
+    echo "${C_ERR}==============================================${R}"
+    if [ -z "$line" ]; then
+      echo "${C_ERR}  IP $myip TIDAK TERDAFTAR${R}"
+    else
+      echo "${C_ERR}  LISENSI IP $myip SUDAH KEDALUWARSA${R}"
+      echo "${C_WARN}  Masa aktif berakhir: $exp${R}"
+    fi
+    echo "${C_WARN}  Menu dikunci. Perpanjang lisensi:${R}"
+    echo "${C_OK}  wa.me/6281241188812${R}"
+    echo "${C_ERR}==============================================${R}"
+    exit 1
+  fi
+}
+
 svc() { [ "$(systemctl is-active "$1" 2>/dev/null)" = "active" ] && echo "${GREEN}ON ${R}" || echo "${RED}OFF${R}"; }
 count() { grep -c "^$1|" "$DB" 2>/dev/null || true; }
 
@@ -392,6 +420,7 @@ slowdns_menu() {
   echo "${C_WARN}  Pastikan record A $NSDOMAIN -> IP VPS (DNS only) di Cloudflare.${R}"
 }
 
+license_lock
 while true; do
   banner
   section_title "$C_OK" "ALL FITUR SC TUNNELING"
