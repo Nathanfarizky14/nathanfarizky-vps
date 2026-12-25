@@ -172,6 +172,11 @@ banner() {
   svc_item "SSH" ssh;          svc_item "NGINX" nginx;      svc_item "XRAY" xray; echo
   svc_item "WS-ePRO" sshws;    svc_item "DROPBEAR" dropbear; svc_item "HAPROXY" haproxy; echo
   svc_item "SLOWDNS" slowdns;  svc_item "STUNNEL" stunnel4;  svc_item "BADVPN" badvpn@7100; echo
+  if ss -tln 2>/dev/null | grep -q ':2053 '; then
+    printf ' %b%-12s%b : %b%-6s%b\n' "$C_WARN" "REALITY" "$R" "$GREEN" "ON" "$R"
+  else
+    printf ' %b%-12s%b : %b%-6s%b\n' "$C_WARN" "REALITY" "$R" "$RED" "OFF" "$R"
+  fi
   hline
 }
 
@@ -181,6 +186,7 @@ xray_edit() {
 import json, sys
 aksi, proto, user, secret, path = sys.argv[1:6]
 tags = {f"{proto}-ws", f"{proto}-grpc"}
+if proto == "vless": tags.add("vless-reality")
 with open(path) as f: cfg = json.load(f)
 for ib in cfg["inbounds"]:
     if ib.get("tag") not in tags: continue
@@ -188,7 +194,9 @@ for ib in cfg["inbounds"]:
     clients[:] = [c for c in clients if c.get("email") != user]
     if aksi == "add":
         if proto in ("vmess", "vless"):
-            clients.append({"id": secret, "email": user, "level": 0})
+            c = {"id": secret, "email": user, "level": 0}
+            if ib.get("tag") == "vless-reality": c["flow"] = "xtls-rprx-vision"
+            clients.append(c)
         elif proto == "trojan":
             clients.append({"password": secret, "email": user, "level": 0})
         elif proto == "ss":
@@ -206,7 +214,9 @@ if aksi == "add":
     for ib in cfg["inbounds"]:
         if ib.get("tag") in tags:
             entry = {k: ib[k] for k in ("tag", "listen", "port", "protocol") if k in ib}
-            entry["settings"] = {"clients": [client]}
+            cl = dict(client)
+            if ib.get("tag") == "vless-reality": cl["flow"] = "xtls-rprx-vision"
+            entry["settings"] = {"clients": [cl]}
             if proto == "vless":
                 entry["settings"]["decryption"] = "none"
             adu_inbounds.append(entry)
@@ -220,7 +230,8 @@ PY
     rm -f /tmp/xray-adu.json
   else
     xray api rmu --server=127.0.0.1:10000 -tag="$2-ws" "$3" >/dev/null 2>&1
-    xray api rmu --server=127.0.0.1:10000 -tag="$2-grpc" "$3" >/dev/null 2>&1 || systemctl restart xray
+    xray api rmu --server=127.0.0.1:10000 -tag="$2-grpc" "$3" >/dev/null 2>&1
+    if [ "$2" = vless ]; then xray api rmu --server=127.0.0.1:10000 -tag="vless-reality" "$3" >/dev/null 2>&1; fi
   fi
 }
 
@@ -247,6 +258,12 @@ print_xray() { # proto user secret days
   card_row "UUID/Pass" "$secret" "$C_WARN"
   card_row "Exp akun" "$exp ($days hari)" "$C_OK"
   card_row "Link" "$link" "$C_MENU"
+  if [ "$proto" = vless ] && [ -s "$BASE/reality.pub" ]; then
+    local rpub rsid
+    rpub=$(cat "$BASE/reality.pub"); rsid=$(cat "$BASE/reality.sid" 2>/dev/null)
+    card_row "Reality" "Port 2053  SNI: www.microsoft.com" "$C_PINK"
+    card_row "Link Reality" "vless://$secret@$DOMAIN:2053?encryption=none&security=reality&sni=www.microsoft.com&fp=chrome&pbk=$rpub&sid=$rsid&type=tcp&flow=xtls-rprx-vision#$user-reality" "$C_MENU"
+  fi
   echo "${C_CARD}══════════════════════════════════${R}"
 }
 
@@ -349,6 +366,24 @@ del_ssh() {
   sed -i "/^ssh|$user|/d" "$DB"; echo "${C_OK}Akun $user dihapus.${R}"
 }
 
+reality_info() {
+  banner
+  echo "${C_HEAD}  VLESS REALITY${R}"
+  if ss -tln 2>/dev/null | grep -q ':2053 '; then
+    card_row "Status" "ON" "$C_OK"
+  else
+    card_row "Status" "OFF" "$C_ERR"
+  fi
+  card_row "Server" "$DOMAIN" "$C_MENU"
+  card_row "Port" "2053" "$C_PINK"
+  card_row "SNI" "www.microsoft.com" "$C_OK"
+  card_row "Flow" "xtls-rprx-vision" "$C_MENU"
+  card_row "Public Key" "$(cat "$BASE/reality.pub" 2>/dev/null)" "$C_WARN"
+  card_row "Short ID" "$(cat "$BASE/reality.sid" 2>/dev/null)" "$C_WARN"
+  echo "${C_INFO}  Akun VLESS dibuat dari menu 03 > 1 Tambah Akun,${R}"
+  echo "${C_INFO}  Link Reality-nya langsung tampil di kartu akun.${R}"
+}
+
 submenu() { # judul proto
   while true; do
     banner
@@ -356,12 +391,14 @@ submenu() { # judul proto
     echo "${C_MENU}  1. Tambah Akun${R}"
     echo "${C_MENU}  2. Hapus Akun${R}"
     echo "${C_MENU}  3. List Akun${R}"
+    if [ "$2" = vless ]; then echo "${C_MENU}  4. Info VLESS Reality${R}"; fi
     echo "${C_MENU}  0. Kembali${R}"
     read -rp " Pilih: " c
     case $c in
       1) if [ "$2" = ssh ]; then add_ssh; else add_xray "$2"; fi;;
       2) if [ "$2" = ssh ]; then del_ssh; else del_xray "$2"; fi;;
       3) if [ "$2" = ssh ]; then list_ssh; else list_xray "$2"; fi;;
+      4) if [ "$2" = vless ]; then reality_info; else echo "${C_ERR}Pilihan salah.${R}"; fi;;
       0) return;;
       *) echo "${C_ERR}Pilihan salah.${R}";;
     esac

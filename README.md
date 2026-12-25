@@ -12,7 +12,8 @@ dengan masa aktif per IP (atau `lifetime` untuk pemilik).
   443/444/445/777/8443, SSH-WS 80/8080/8880, SSH-WSS 443,
   SSH via HTTP proxy Squid 3128/8000/8080, SlowDNS (dnstt)
 - **Xray**: VMess, VLESS, Trojan, Shadowsocks — WebSocket + gRPC,
-  TLS 443 dan non-TLS 80
+  TLS 443 dan non-TLS 80, plus **VLESS Reality** (port 2053,
+  SNI www.microsoft.com, flow xtls-rprx-vision)
 - **Menu berwarna** gaya autoscript premium, muncul otomatis saat
   login root; dashboard menampilkan nama lisensi, masa aktif,
   jumlah akun, dan status semua layanan

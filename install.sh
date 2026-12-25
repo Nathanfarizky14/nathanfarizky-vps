@@ -141,6 +141,14 @@ if [ ! -x /usr/local/bin/xray ]; then
   rm -rf "$TMPD"
 fi
 
+# Install ulang: backup config lama dulu. Client Xray dipulihkan dari
+# accounts.txt setelah config baru (termasuk Reality) ditulis, jadi akun
+# pelanggan yang masih aktif tidak hilang saat install ulang.
+if [ -f /etc/xray/config.json ]; then
+  cp -a /etc/xray/config.json "/etc/xray/config.json.bak-$(date '+%Y%m%d%H%M%S')"
+  echo "Config Xray lama dibackup ke /etc/xray/config.json.bak-*"
+fi
+
 cat > /etc/xray/config.json <<'JSON'
 {
   "log": {"access": "/var/log/xray/access.log", "error": "/var/log/xray/error.log", "loglevel": "warning"},
@@ -178,6 +186,82 @@ cat > /etc/xray/config.json <<'JSON'
   "routing": {"rules": [{"type":"field","inboundTag":["api"],"outboundTag":"api"}]}
 }
 JSON
+
+# ---------- VLESS Reality (port 2053, SNI www.microsoft.com) ----------
+mkdir -p /etc/nathanfarizky
+if [ ! -s /etc/nathanfarizky/reality.key ]; then
+  KEYS=$(/usr/local/bin/xray x25519)
+  echo "$KEYS" | awk -F': ' '/^PrivateKey/{print $2}' > /etc/nathanfarizky/reality.key
+  echo "$KEYS" | awk -F': ' '/^Password/{print $2}' > /etc/nathanfarizky/reality.pub
+  openssl rand -hex 4 > /etc/nathanfarizky/reality.sid
+  chmod 600 /etc/nathanfarizky/reality.key
+fi
+python3 - <<'PYEOF'
+import json
+priv = open('/etc/nathanfarizky/reality.key').read().strip()
+sid = open('/etc/nathanfarizky/reality.sid').read().strip()
+with open('/etc/xray/config.json') as f: cfg = json.load(f)
+cfg['inbounds'] = [ib for ib in cfg['inbounds'] if ib.get('tag') != 'vless-reality']
+cfg['inbounds'].append({
+  "tag": "vless-reality", "listen": "0.0.0.0", "port": 2053, "protocol": "vless",
+  "settings": {"clients": [], "decryption": "none"},
+  "streamSettings": {"network": "tcp", "security": "reality",
+    "realitySettings": {"show": False, "dest": "www.microsoft.com:443",
+      "xver": 0, "minClientVer": "1.8.0", "serverNames": ["www.microsoft.com"],
+      "privateKey": priv, "shortIds": [sid]}},
+  "sniffing": {"enabled": True, "destOverride": ["http", "tls", "quic"]}})
+with open('/etc/xray/config.json', 'w') as f: json.dump(cfg, f, indent=2)
+PYEOF
+
+# Pulihkan client Xray dari accounts.txt (proto|user|secret|exp), hanya
+# yang belum expired, ke WS+gRPC dan khusus VLESS juga Reality (flow vision).
+python3 - /etc/nathanfarizky/accounts.txt /etc/xray/config.json <<'PYEOF' || \
+  echo "PERINGATAN: pemulihan client Xray gagal. Config lama ada di /etc/xray/config.json.bak-*"
+import datetime, json, sys
+db_path, cfg_path = sys.argv[1:3]
+today = datetime.date.today().isoformat()
+with open(cfg_path) as f:
+    cfg = json.load(f)
+by_tag = {ib.get("tag"): ib for ib in cfg["inbounds"]}
+restored = set()
+try:
+    lines = open(db_path).read().splitlines()
+except FileNotFoundError:
+    lines = []
+for line in lines:
+    parts = line.strip().split("|")
+    if len(parts) != 4:
+        continue
+    proto, user, secret, exp = parts
+    if proto not in ("vmess", "vless", "trojan", "ss") or not user or not secret:
+        continue
+    if exp and exp < today:
+        continue
+    if proto in ("vmess", "vless"):
+        client = {"id": secret, "email": user, "level": 0}
+    elif proto == "trojan":
+        client = {"password": secret, "email": user, "level": 0}
+    else:
+        client = {"method": "aes-128-gcm", "password": secret,
+                  "email": user, "level": 0}
+    tags = [f"{proto}-ws", f"{proto}-grpc"]
+    if proto == "vless":
+        tags.append("vless-reality")
+    for tag in tags:
+        ib = by_tag.get(tag)
+        if ib is None:
+            continue
+        c = dict(client)
+        if tag == "vless-reality":
+            c["flow"] = "xtls-rprx-vision"
+        clients = ib["settings"].setdefault("clients", [])
+        clients[:] = [x for x in clients if x.get("email") != user]
+        clients.append(c)
+    restored.add((proto, user))
+with open(cfg_path, "w") as f:
+    json.dump(cfg, f, indent=2)
+print(f"Client Xray dipulihkan dari accounts.txt: {len(restored)} akun.")
+PYEOF
 
 cat > /etc/systemd/system/xray.service <<'UNIT'
 [Unit]
@@ -468,6 +552,7 @@ while IFS='|' read -r proto user secret exp; do
 import json, sys
 proto, user, path = sys.argv[1:4]
 tags = {f"{proto}-ws", f"{proto}-grpc"}
+if proto == "vless": tags.add("vless-reality")
 with open(path) as f: cfg = json.load(f)
 for ib in cfg["inbounds"]:
     if ib.get("tag") in tags:
@@ -477,6 +562,7 @@ PYEOF
       # hapus live via API tanpa restart xray
       xray api rmu --server=127.0.0.1:10000 -tag="$proto-ws" "$user" >/dev/null 2>&1 || true
       xray api rmu --server=127.0.0.1:10000 -tag="$proto-grpc" "$user" >/dev/null 2>&1 || true
+      if [ "$proto" = vless ]; then xray api rmu --server=127.0.0.1:10000 -tag="vless-reality" "$user" >/dev/null 2>&1 || true; fi
     fi
     echo "$(date '+%F %T') expired dihapus: $proto $user (exp $exp)" >> /var/log/nathanfarizky-expire.log
     CHANGED=1
