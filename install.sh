@@ -125,6 +125,20 @@ if [ "$CERT_OK" -ne 1 ]; then
   fi
 fi
 chmod 600 /etc/xray/key.pem 2>/dev/null || true
+# Perpanjangan sertifikat harus lewat webroot, BUKAN standalone lagi:
+# setelah instalasi selesai port 80 dipegang HAProxy, jadi renewal
+# standalone (Le_Webroot='no') akan gagal bind port 80 dan sertifikat
+# kedaluwarsa ~90 hari setelah terbit, mematikan semua jalur TLS 443.
+# Ubah conf acme.sh agar renewal menulis file challenge ke
+# /var/www/html/.well-known/acme-challenge/ yang disajikan nginx
+# (location khusus di server HTTP 18080 di bawah), tanpa menghentikan
+# layanan apa pun. Penerbitan pertama tetap standalone seperti di atas.
+mkdir -p /var/www/html/.well-known/acme-challenge
+ACME_CONF="/root/.acme.sh/${DOMAIN}_ecc/${DOMAIN}.conf"
+if [ "$CERT_OK" -eq 1 ] && [ -f "$ACME_CONF" ]; then
+  sed -i "s|^Le_Webroot='no'$|Le_Webroot='/var/www/html'|" "$ACME_CONF"
+  echo "Perpanjangan sertifikat diatur lewat webroot /var/www/html."
+fi
 # Cron perpanjangan acme.sh (hanya berguna bila sertifikat LE berhasil).
 if [ -x /root/.acme.sh/acme.sh ]; then
   (crontab -l 2>/dev/null | grep -v 'acme.sh --cron'; \
@@ -301,6 +315,10 @@ server {
     listen 127.0.0.1:18080;
     server_name $DOMAIN $SSHDOMAIN;
     root /var/www/html;
+    # Validasi HTTP-01 perpanjangan Let's Encrypt (webroot acme.sh).
+    # Harus sebelum location / yang mengembalikan teks tetap, kalau
+    # tidak file challenge tidak pernah tersaji dan renewal gagal.
+    location ^~ /.well-known/acme-challenge/ { root /var/www/html; default_type text/plain; try_files \$uri =404; }
     location / { return 200 "NATHANFARIZKY VPN SERVER\\n"; }
     location /ssh-ws { proxy_pass http://127.0.0.1:8880; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection "upgrade"; proxy_set_header Host \$host; }
     location /vmess     { proxy_pass http://127.0.0.1:10001; proxy_http_version 1.1; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection "upgrade"; proxy_set_header Host \$host; }
